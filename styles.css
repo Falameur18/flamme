@@ -1,0 +1,236 @@
+/* Flamme – styles (mobile-first, fun et coloré) */
+
+:root {
+  --violet: #6c3cf0;
+  --violet-fonce: #4b21b8;
+  --orange: #ff7a1a;
+  --jaune: #ffc53d;
+  --texte: #241a3d;
+  --texte-doux: #6b6385;
+  --erreur: #d92d4b;
+  --succes: #16915a;
+  --blanc: #ffffff;
+  --rayon: 22px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color: var(--texte);
+  background: linear-gradient(160deg, #3b1a8f 0%, #6c3cf0 45%, #ff7a1a 100%);
+  background-attachment: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+/* Évite un flash d'écran avant de savoir si l'utilisateur est connecté */
+body.chargement .app {
+  visibility: hidden;
+}
+
+.app {
+  width: 100%;
+  max-width: 420px;
+}
+
+.carte {
+  background: var(--blanc);
+  border-radius: var(--rayon);
+  padding: 28px 22px 26px;
+  box-shadow: 0 18px 50px rgba(20, 8, 60, 0.35);
+  position: relative;
+  text-align: center;
+}
+
+.cache {
+  display: none !important;
+}
+
+.logo {
+  font-size: 68px;
+  line-height: 1;
+  margin-bottom: 6px;
+  animation: flotte 2.4s ease-in-out infinite;
+}
+
+@keyframes flotte {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-8px) rotate(3deg); }
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 40px;
+  letter-spacing: -0.5px;
+  background: linear-gradient(90deg, var(--violet), var(--orange));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+h2 {
+  margin: 6px 0 20px;
+  font-size: 26px;
+}
+
+.tagline {
+  margin: 0 0 24px;
+  color: var(--texte-doux);
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* --- Boutons --- */
+.btn {
+  display: inline-block;
+  width: 100%;
+  border: 0;
+  border-radius: 999px;
+  padding: 15px 20px;
+  font-size: 17px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btn:focus-visible,
+input:focus-visible,
+.lien:focus-visible,
+.btn-retour:focus-visible {
+  outline: 3px solid var(--jaune);
+  outline-offset: 2px;
+}
+
+.btn-principal {
+  color: var(--blanc);
+  background: linear-gradient(90deg, var(--violet), var(--orange));
+  box-shadow: 0 8px 20px rgba(255, 122, 26, 0.35);
+}
+
+.btn-secondaire {
+  color: var(--violet-fonce);
+  background: #f1ecff;
+}
+
+.btn-retour {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1ecff;
+  color: var(--violet-fonce);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+/* --- Formulaires --- */
+form {
+  text-align: left;
+}
+
+label {
+  display: block;
+  margin: 14px 0 6px;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+input {
+  width: 100%;
+  padding: 14px 16px;
+  font-size: 17px;
+  font-family: inherit;
+  color: var(--texte);
+  border: 2px solid #e4def7;
+  border-radius: 14px;
+  background: #faf9ff;
+  transition: border-color 0.12s ease;
+}
+
+input:focus {
+  border-color: var(--violet);
+  outline: none;
+}
+
+form .btn {
+  margin-top: 18px;
+}
+
+.message {
+  min-height: 22px;
+  margin: 14px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 12px;
+}
+
+.message.erreur {
+  color: var(--erreur);
+  background: #ffe9ed;
+  padding: 10px 12px;
+}
+
+.message.succes {
+  color: var(--succes);
+  background: #e4f7ee;
+  padding: 10px 12px;
+}
+
+.lien-bas {
+  margin: 18px 0 0;
+  color: var(--texte-doux);
+  font-size: 15px;
+}
+
+.lien {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--violet);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#btn-deconnexion {
+  margin-top: 4px;
+}
+
+/* --- Grands écrans : un peu plus d'air --- */
+@media (min-width: 600px) {
+  .carte {
+    padding: 36px 32px 32px;
+  }
+}
