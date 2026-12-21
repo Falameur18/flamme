@@ -17,7 +17,7 @@
 - **Netlify** : connecté via MCP — compte `Falameur18`
 
 ## Étape 4 – Git et règles du projet ✅ (21/12/2026)
-- Dépôt GitHub privé (seul `App/` est publié) : https://github.com/Falameur18/flamme
+- Dépôt GitHub **public** (seul `App/` est publié ; passé public car l'offre gratuite Netlify bloque les previews des dépôts privés) : https://github.com/Falameur18/flamme
 - `.gitignore` créé (`.env` ignoré) ; `CLAUDE.md` du projet rédigé (stack, périmètre, PR, sécurité, conventions)
 - Premier commit sur `main` : `b9f4e1e`
 - Site Netlify `flamme-app` relié au dépôt, branche `main` : https://flamme-app.netlify.app
