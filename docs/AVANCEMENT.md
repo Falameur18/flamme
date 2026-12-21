@@ -14,7 +14,14 @@
 ## Étape 3 – Connecter les outils ✅ (21/12/2026)
 - **GitHub** : connecté via `gh` — compte `Falameur18`
 - **Supabase** : connecté via MCP — projet `Flamme` (ref `eluxsmirirmqehhkrxvh`, région `eu-west-2`, actif)
-- **Netlify** : connecté via MCP — compte `Falameur18` (0 site pour l'instant)
+- **Netlify** : connecté via MCP — compte `Falameur18`
+
+## Étape 4 – Git et règles du projet ✅ (21/12/2026)
+- Dépôt GitHub privé (seul `App/` est publié) : https://github.com/Falameur18/flamme
+- `.gitignore` créé (`.env` ignoré) ; `CLAUDE.md` du projet rédigé (stack, périmètre, PR, sécurité, conventions)
+- Premier commit sur `main` : `b9f4e1e`
+- Site Netlify `flamme-app` relié au dépôt, branche `main` : https://flamme-app.netlify.app
+- Premier déploiement de production réussi (`main@b9f4e1e`)
 
 ## Prochaine étape
-- Étape 4 – Git et règles du projet : dépôt GitHub, site Netlify, `App/CLAUDE.md`
+- Étape 5 – Construire : une fonctionnalité à la fois, plan → PR → preview → validation
