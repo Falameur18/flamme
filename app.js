@@ -1,5 +1,6 @@
-// Flamme – logique des comptes (Phase 1)
-// Inscription, connexion, déconnexion et session conservée au rechargement.
+// Flamme – logique de l'app
+// Phase 1 : comptes (inscription, connexion, déconnexion, session conservée).
+// Phase 2 : groupes de 4 (créer, code d'invitation, rejoindre, membres).
 (function () {
   "use strict";
 
@@ -11,6 +12,8 @@
   // Exemple : "Falameur18" -> "falameur18@flamme.app" (invisible pour l'utilisateur).
   const DOMAINE_EMAIL = "flamme.app";
   const REGEX_PSEUDO = /^[A-Za-z0-9_]{3,20}$/;
+  const REGEX_CODE = /^[A-Z0-9]{6}$/;
+  const MAX_MEMBRES = 4;
 
   const $ = (id) => document.getElementById(id);
 
@@ -20,6 +23,9 @@
     connexion: $("ecran-connexion"),
     connecte: $("ecran-connecte")
   };
+
+  let utilisateurCourant = null;
+  let groupeActuel = null;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
@@ -83,6 +89,10 @@
       montrerEcran(bouton.getAttribute("data-retour"));
     });
   });
+
+  // =====================================================================
+  // COMPTES (Phase 1)
+  // =====================================================================
 
   // --- Inscription ---
   $("form-inscription").addEventListener("submit", async (evenement) => {
@@ -227,14 +237,206 @@
     }
   });
 
-  // --- Affichage selon la session ---
+  // =====================================================================
+  // GROUPES DE 4 (Phase 2)
+  // =====================================================================
+
+  // Traduit les erreurs renvoyées par les fonctions Supabase en messages clairs.
+  function messageErreurGroupe(erreur) {
+    const texte = erreur && erreur.message ? erreur.message : "";
+    if (texte.indexOf("DEJA_DANS_UN_GROUPE") !== -1) return "Tu es déjà dans un groupe.";
+    if (texte.indexOf("GROUPE_PLEIN") !== -1) return "Ce groupe est complet (4 membres max).";
+    if (texte.indexOf("CODE_INVALIDE") !== -1) return "Ce code ne correspond à aucun groupe.";
+    if (texte.indexOf("NOM_INVALIDE") !== -1) return "Le nom du groupe doit faire 1 à 30 caractères.";
+    if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
+    return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
+  }
+
+  // Charge le groupe de l'utilisateur connecté (ou constate qu'il n'en a pas).
+  async function chargerGroupe() {
+    if (!utilisateurCourant) {
+      return;
+    }
+    try {
+      const { data: membres, error: erreurMembres } = await supabase
+        .from("group_members")
+        .select("user_id, joined_at, profiles(pseudo)")
+        .order("joined_at", { ascending: true });
+
+      if (erreurMembres) {
+        throw erreurMembres;
+      }
+
+      if (!membres || membres.length === 0) {
+        groupeActuel = null;
+      } else {
+        const { data: groupe, error: erreurGroupe } = await supabase
+          .from("groups")
+          .select("id, name, invite_code")
+          .maybeSingle();
+
+        if (erreurGroupe) {
+          throw erreurGroupe;
+        }
+
+        if (!groupe) {
+          groupeActuel = null;
+        } else {
+          groupeActuel = {
+            id: groupe.id,
+            nom: groupe.name,
+            code: groupe.invite_code,
+            membres: membres.map((membre) => ({
+              id: membre.user_id,
+              pseudo: membre.profiles && membre.profiles.pseudo ? membre.profiles.pseudo : "?"
+            }))
+          };
+        }
+      }
+    } catch (erreur) {
+      groupeActuel = null;
+    }
+    afficherGroupe();
+  }
+
+  // Affiche soit les formulaires (pas de groupe), soit la carte du groupe.
+  function afficherGroupe() {
+    const blocSans = $("bloc-sans-groupe");
+    const blocAvec = $("bloc-groupe");
+
+    if (!groupeActuel) {
+      blocSans.classList.remove("cache");
+      blocAvec.classList.add("cache");
+      return;
+    }
+
+    blocSans.classList.add("cache");
+    blocAvec.classList.remove("cache");
+
+    $("groupe-nom-affiche").textContent = groupeActuel.nom;
+    $("groupe-code-affiche").textContent = groupeActuel.code;
+    $("groupe-nb").textContent = String(groupeActuel.membres.length);
+    viderMessage($("msg-copier"));
+
+    // Liste des 4 places : membres présents puis places libres.
+    const liste = $("liste-membres");
+    liste.innerHTML = "";
+    for (let i = 0; i < MAX_MEMBRES; i++) {
+      const element = document.createElement("li");
+      const membre = groupeActuel.membres[i];
+      if (membre) {
+        element.className = "membre";
+        const estMoi = utilisateurCourant && membre.id === utilisateurCourant.id;
+        if (estMoi) {
+          element.classList.add("moi");
+        }
+        element.textContent = membre.pseudo + (estMoi ? " (toi)" : "");
+      } else {
+        element.className = "membre place-libre";
+        element.textContent = "Place libre";
+      }
+      liste.appendChild(element);
+    }
+  }
+
+  // --- Créer un groupe ---
+  $("form-creer-groupe").addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+
+    const message = $("msg-creer-groupe");
+    const bouton = $("btn-creer-groupe");
+    viderMessage(message);
+
+    const nom = $("groupe-nom").value.trim();
+    if (nom.length < 1 || nom.length > 30) {
+      afficherMessage(message, "Donne un nom à ton groupe (1 à 30 caractères).", "erreur");
+      $("groupe-nom").focus();
+      return;
+    }
+
+    activerBouton(bouton, false, "Création...");
+    try {
+      const { error } = await supabase.rpc("creer_groupe", { p_nom: nom });
+      if (error) {
+        afficherMessage(message, messageErreurGroupe(error), "erreur");
+        return;
+      }
+      $("form-creer-groupe").reset();
+      await chargerGroupe();
+    } catch (erreur) {
+      afficherMessage(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      activerBouton(bouton, true);
+    }
+  });
+
+  // --- Rejoindre un groupe avec un code ---
+  $("form-rejoindre").addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+
+    const message = $("msg-rejoindre");
+    const bouton = $("btn-rejoindre");
+    viderMessage(message);
+
+    const code = $("groupe-code").value.trim().toUpperCase();
+    if (!REGEX_CODE.test(code)) {
+      afficherMessage(message, "Le code fait 6 caractères (lettres et chiffres), sans espace.", "erreur");
+      $("groupe-code").focus();
+      return;
+    }
+
+    activerBouton(bouton, false, "Connexion au groupe...");
+    try {
+      const { error } = await supabase.rpc("rejoindre_groupe", { p_code: code });
+      if (error) {
+        afficherMessage(message, messageErreurGroupe(error), "erreur");
+        return;
+      }
+      $("form-rejoindre").reset();
+      await chargerGroupe();
+    } catch (erreur) {
+      afficherMessage(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      activerBouton(bouton, true);
+    }
+  });
+
+  // --- Copier le code d'invitation ---
+  $("btn-copier-code").addEventListener("click", async () => {
+    if (!groupeActuel) {
+      return;
+    }
+    const message = $("msg-copier");
+    viderMessage(message);
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        throw new Error("presse-papiers indisponible");
+      }
+      await navigator.clipboard.writeText(groupeActuel.code);
+      afficherMessage(message, "Code copié !", "succes");
+    } catch (erreur) {
+      afficherMessage(message, "Copie impossible ici : note le code à la main.", "erreur");
+    }
+  });
+
+  // =====================================================================
+  // SESSION
+  // =====================================================================
+
   function afficherSession(session) {
     if (session && session.user) {
+      utilisateurCourant = session.user;
       const meta = session.user.user_metadata || {};
       const pseudo = meta.pseudo || (session.user.email || "").split("@")[0];
       $("pseudo-affiche").textContent = pseudo;
+      viderMessage($("msg-creer-groupe"));
+      viderMessage($("msg-rejoindre"));
+      viderMessage($("msg-copier"));
       montrerEcran("connecte");
+      chargerGroupe();
     } else {
+      utilisateurCourant = null;
+      groupeActuel = null;
       $("pseudo-affiche").textContent = "";
       montrerEcran("accueil");
     }

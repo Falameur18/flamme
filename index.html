@@ -72,7 +72,48 @@
     <section id="ecran-connecte" class="ecran carte cache">
       <div class="logo" aria-hidden="true">🔥</div>
       <h2>Salut <span id="pseudo-affiche"></span> !</h2>
-      <p class="tagline">Ton compte est prêt. La suite arrive bientôt : groupes de 4, flamme du jour et mascotte.</p>
+
+      <!-- Pas encore de groupe -->
+      <div id="bloc-sans-groupe">
+        <p class="tagline">Crée ton groupe de 4, ou rejoins celui d'un pote avec son code d'invitation.</p>
+
+        <form id="form-creer-groupe" novalidate>
+          <label for="groupe-nom">Nom du groupe</label>
+          <input id="groupe-nom" name="nom" type="text" maxlength="30"
+                 placeholder="ex. Les Rois du Feu" autocomplete="off" required>
+          <p id="msg-creer-groupe" class="message" role="status" aria-live="polite"></p>
+          <button type="submit" id="btn-creer-groupe" class="btn btn-principal">Créer mon groupe</button>
+        </form>
+
+        <div class="ou"><span>ou</span></div>
+
+        <form id="form-rejoindre" novalidate>
+          <label for="groupe-code">Code d'invitation</label>
+          <input id="groupe-code" name="code" type="text" maxlength="6"
+                 placeholder="Ex. K7M2QX" autocomplete="off" autocapitalize="characters"
+                 spellcheck="false" required>
+          <p id="msg-rejoindre" class="message" role="status" aria-live="polite"></p>
+          <button type="submit" id="btn-rejoindre" class="btn btn-secondaire">Rejoindre un groupe</button>
+        </form>
+      </div>
+
+      <!-- Dans un groupe -->
+      <div id="bloc-groupe" class="cache">
+        <p class="nom-groupe" id="groupe-nom-affiche"></p>
+
+        <div class="boite-code">
+          <span class="boite-code-label">Code d'invitation</span>
+          <strong id="groupe-code-affiche" class="code"></strong>
+          <button id="btn-copier-code" class="btn btn-mini" type="button">Copier le code</button>
+          <p id="msg-copier" class="message" role="status" aria-live="polite"></p>
+        </div>
+
+        <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
+        <ul id="liste-membres" class="membres"></ul>
+
+        <p class="tagline petit">La flamme du jour et la mascotte arrivent à la prochaine étape 🔥</p>
+      </div>
+
       <button id="btn-deconnexion" class="btn btn-secondaire" type="button">Se déconnecter</button>
     </section>
 
