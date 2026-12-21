@@ -11,3 +11,4 @@ Toute idée hors PRD est notée ici. Elle est **hors cadre** tant qu'elle n'est 
 | Notifications push | Moi | 21/12/2026 | Hors cadre V1 — V2 |
 | Mascotte animée / 3D | Moi | 21/12/2026 | Hors cadre V1 — V2 |
 | Monétisation (petits systèmes payants) | Moi | 21/12/2026 | Hors cadre V1 — V2 |
+| Photo de profil (compressée) | Moi | 21/12/2026 | Hors cadre V1 — V2 (stockage Supabase Storage + compression dans le navigateur) |

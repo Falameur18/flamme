@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flamme 🔥</title>
+  <meta name="description" content="Flamme : garde ta flamme vivante avec tes 4 potes.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔥</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="chargement">
+  <main class="app">
+
+    <!-- Écran 1 : accueil -->
+    <section id="ecran-accueil" class="ecran carte">
+      <div class="logo" aria-hidden="true">🔥</div>
+      <h1>Flamme</h1>
+      <p class="tagline">Garde ta flamme vivante avec tes 4 potes.</p>
+      <div class="actions">
+        <button id="btn-voir-inscription" class="btn btn-principal" type="button">Créer un compte</button>
+        <button id="btn-voir-connexion" class="btn btn-secondaire" type="button">Se connecter</button>
+      </div>
+    </section>
+
+    <!-- Écran 2 : inscription -->
+    <section id="ecran-inscription" class="ecran carte cache">
+      <button class="btn-retour" data-retour="accueil" type="button" aria-label="Retour à l'accueil">←</button>
+      <h2>Créer un compte</h2>
+      <form id="form-inscription" novalidate>
+        <label for="inscription-pseudo">Pseudo</label>
+        <input id="inscription-pseudo" name="pseudo" type="text" autocomplete="username"
+               placeholder="ex. falameur18" maxlength="20" autocapitalize="none" spellcheck="false" required>
+
+        <label for="inscription-mdp">Mot de passe</label>
+        <input id="inscription-mdp" name="password" type="password" autocomplete="new-password"
+               placeholder="6 caractères minimum" minlength="6" required>
+
+        <label for="inscription-mdp2">Confirme le mot de passe</label>
+        <input id="inscription-mdp2" name="password2" type="password" autocomplete="new-password"
+               placeholder="Ressaisis ton mot de passe" minlength="6" required>
+
+        <p id="msg-inscription" class="message" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn btn-principal" id="btn-inscription">Créer mon compte</button>
+      </form>
+      <p class="lien-bas">Déjà un compte ?
+        <button class="lien" data-vers="connexion" type="button">Se connecter</button>
+      </p>
+    </section>
+
+    <!-- Écran 3 : connexion -->
+    <section id="ecran-connexion" class="ecran carte cache">
+      <button class="btn-retour" data-retour="accueil" type="button" aria-label="Retour à l'accueil">←</button>
+      <h2>Se connecter</h2>
+      <form id="form-connexion" novalidate>
+        <label for="connexion-pseudo">Pseudo</label>
+        <input id="connexion-pseudo" name="pseudo" type="text" autocomplete="username"
+               placeholder="Ton pseudo" maxlength="20" autocapitalize="none" spellcheck="false" required>
+
+        <label for="connexion-mdp">Mot de passe</label>
+        <input id="connexion-mdp" name="password" type="password" autocomplete="current-password"
+               placeholder="Ton mot de passe" required>
+
+        <p id="msg-connexion" class="message" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn btn-principal" id="btn-connexion">Se connecter</button>
+      </form>
+      <p class="lien-bas">Pas encore de compte ?
+        <button class="lien" data-vers="inscription" type="button">Créer un compte</button>
+      </p>
+    </section>
+
+    <!-- Écran 4 : connecté -->
+    <section id="ecran-connecte" class="ecran carte cache">
+      <div class="logo" aria-hidden="true">🔥</div>
+      <h2>Salut <span id="pseudo-affiche"></span> !</h2>
+      <p class="tagline">Ton compte est prêt. La suite arrive bientôt : groupes de 4, flamme du jour et mascotte.</p>
+      <button id="btn-deconnexion" class="btn btn-secondaire" type="button">Se déconnecter</button>
+    </section>
+
+  </main>
+
+  <!-- Librairie officielle Supabase (version 2) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

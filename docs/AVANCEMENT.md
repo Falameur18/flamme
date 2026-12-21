@@ -23,5 +23,17 @@
 - Site Netlify `flamme-app` relié au dépôt, branche `main` : https://flamme-app.netlify.app
 - Premier déploiement de production réussi (`main@b9f4e1e`)
 
-## Prochaine étape
-- Étape 5 – Construire : une fonctionnalité à la fois, plan → PR → preview → validation
+## Étape 5 – Construire (en cours)
+
+### Découpage de la V1 (validé le 21/12/2026)
+| # | Phase | Statut |
+|---|---|---|
+| 1 | Socle + comptes (accueil, inscription, connexion, déconnexion) | en cours (branche `phase-1-comptes`) |
+| 2 | Groupes de 4 (créer, code d'invitation, rejoindre, membres) | à faire |
+| 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | à faire |
+| 4 | Mascotte (stades selon les jours de flamme validés) | à faire |
+| 5 | Chat de groupe (temps réel) | à faire |
+| 6 | Finitions (mobile, erreurs, RLS, test à 2-3) | à faire |
+
+### Journal
+- 21/12/2026 : Phase 1 commencée (branche `phase-1-comptes`). Photo de profil ajoutée au backlog (hors V1).
