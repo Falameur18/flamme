@@ -17,6 +17,20 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Les 5 stades de la mascotte (images dans assets/mascotte/).
+  const IMAGES_MASCOTTE = {
+    1: "assets/mascotte/stade-1.webp",
+    2: "assets/mascotte/stade-2.webp",
+    3: "assets/mascotte/stade-3.webp",
+    4: "assets/mascotte/stade-4.webp",
+    5: "assets/mascotte/stade-5.webp"
+  };
+  // On précharge les images pour que l'animation plein écran soit instantanée.
+  Object.keys(IMAGES_MASCOTTE).forEach((stade) => {
+    const image = new Image();
+    image.src = IMAGES_MASCOTTE[stade];
+  });
+
   const ecrans = {
     accueil: $("ecran-accueil"),
     inscription: $("ecran-inscription"),
@@ -28,6 +42,10 @@
   let groupeActuel = null;
   let etatFlamme = null;
   let canalFlamme = null;
+  let etatMascotte = null;
+  let animationMascotteEnCours = false;
+  let minuteursMascotte = [];
+  let minuteurFermetureMascotte = null;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
@@ -261,6 +279,7 @@
     }
     desabonnerFlamme();
     etatFlamme = null;
+    etatMascotte = null;
     try {
       const { data: membres, error: erreurMembres } = await supabase
         .from("group_members")
@@ -514,6 +533,7 @@
     }
     afficherEtatFlamme();
     afficherMembres();
+    await chargerMascotte();
   }
 
   // Petit texte qui explique où en est la flamme.
@@ -602,6 +622,155 @@
   }, 45000);
 
   // =====================================================================
+  // MASCOTTE (Phase 4)
+  // =====================================================================
+
+  // Récupère le stade de la mascotte (calculé par le serveur).
+  async function chargerMascotte() {
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc("etat_mascotte");
+      if (error) {
+        throw error;
+      }
+      etatMascotte = data;
+    } catch (erreur) {
+      return;
+    }
+    afficherMascotte();
+  }
+
+  function detailMascotte(m) {
+    let texte = m.jours_valides + (m.jours_valides > 1 ? " jours" : " jour") +
+      " de flamme validé" + (m.jours_valides > 1 ? "s" : "");
+    if (m.prochain && m.reste > 0) {
+      texte += " · encore " + m.reste + (m.reste > 1 ? " jours" : " jour") +
+        " avant « " + m.prochain_nom + " »";
+    }
+    return texte;
+  }
+
+  // Met à jour la carte mascotte, et lance l'animation si un nouveau stade n'a pas encore été vu.
+  function afficherMascotte() {
+    const m = etatMascotte;
+    if (!m) {
+      return;
+    }
+
+    const image = $("mascotte-image");
+    image.src = IMAGES_MASCOTTE[m.stade];
+    image.alt = "Mascotte du groupe : " + m.nom;
+    for (let i = 1; i <= 5; i++) {
+      image.classList.remove("stade-" + i);
+    }
+    image.classList.add("stade-" + m.stade);
+
+    $("mascotte-nom").textContent = m.nom;
+    $("mascotte-detail").textContent = detailMascotte(m);
+
+    const final = m.stade === 5;
+    $("bloc-mascotte").classList.toggle("final", final);
+
+    if (m.a_nouveau_stade && !animationMascotteEnCours) {
+      ouvrirAnimationMascotte(m);
+    }
+  }
+
+  function nettoyerMinuteursMascotte() {
+    minuteursMascotte.forEach((id) => clearTimeout(id));
+    minuteursMascotte = [];
+    if (minuteurFermetureMascotte) {
+      clearTimeout(minuteurFermetureMascotte);
+      minuteurFermetureMascotte = null;
+    }
+  }
+
+  // Animation plein écran : l'ancien stade s'affiche, puis évolue vers le nouveau.
+  function ouvrirAnimationMascotte(m) {
+    animationMascotteEnCours = true;
+    nettoyerMinuteursMascotte();
+
+    const overlay = $("overlay-mascotte");
+    const image = $("overlay-image");
+
+    // On montre d'abord l'ancien stade (un peu assombri), puis il évolue.
+    const stadeAncien = Math.min(Math.max(m.stade_vu || 1, 1), m.stade);
+    image.src = IMAGES_MASCOTTE[stadeAncien];
+    image.className = "overlay-image stade-" + stadeAncien + " ancienne";
+    overlay.classList.remove("transition", "final");
+    overlay.classList.remove("cache");
+    document.body.classList.add("overlay-ouvert");
+
+    $("overlay-nom").textContent = m.nom;
+    $("overlay-detail").textContent = detailMascotte(m);
+
+    // Laisse un instant l'ancien stade visible, puis passe au nouveau.
+    minuteursMascotte.push(setTimeout(() => {
+      image.src = IMAGES_MASCOTTE[m.stade];
+      image.className = "overlay-image stade-" + m.stade;
+      overlay.classList.add("transition");
+      if (m.stade === 5) {
+        overlay.classList.add("final");
+      }
+    }, 1000));
+
+    // Fermeture automatique pour ne pas bloquer l'écran.
+    minuteurFermetureMascotte = setTimeout(() => {
+      fermerAnimationMascotte();
+    }, 7500);
+
+    $("btn-fermer-overlay").focus();
+  }
+
+  function fermerAnimationMascotte() {
+    if (!animationMascotteEnCours) {
+      return;
+    }
+    nettoyerMinuteursMascotte();
+    animationMascotteEnCours = false;
+    $("overlay-mascotte").classList.add("cache");
+    $("overlay-mascotte").classList.remove("transition", "final");
+    document.body.classList.remove("overlay-ouvert");
+
+    // Le stade est marqué comme vu : l'animation ne se rejouera pas pour ce stade.
+    if (etatMascotte) {
+      const stade = etatMascotte.stade;
+      etatMascotte.stade_vu = stade;
+      etatMascotte.a_nouveau_stade = false;
+      supabase.rpc("marquer_mascotte_vue", { p_stade: stade }).then(
+        () => {},
+        () => {}
+      );
+    }
+  }
+
+  // Ferme tout sans rien marquer comme vu (déconnexion).
+  function reinitialiserMascotte() {
+    nettoyerMinuteursMascotte();
+    animationMascotteEnCours = false;
+    etatMascotte = null;
+    $("overlay-mascotte").classList.add("cache");
+    $("overlay-mascotte").classList.remove("transition", "final");
+    document.body.classList.remove("overlay-ouvert");
+  }
+
+  $("btn-fermer-overlay").addEventListener("click", fermerAnimationMascotte);
+
+  $("overlay-mascotte").addEventListener("click", (evenement) => {
+    if (evenement.target === $("overlay-mascotte")) {
+      fermerAnimationMascotte();
+    }
+  });
+
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && animationMascotteEnCours) {
+      fermerAnimationMascotte();
+    }
+  });
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -622,6 +791,7 @@
       groupeActuel = null;
       etatFlamme = null;
       desabonnerFlamme();
+      reinitialiserMascotte();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
       montrerEcran("accueil");

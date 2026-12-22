@@ -445,6 +445,458 @@ form .btn {
   line-height: 1;
 }
 
+/* ============================================================
+   MASCOTTE (Phase 4) : 5 dragons illustrés qui évoluent
+   ============================================================ */
+
+.mascotte-carte {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 26%, rgba(110, 55, 180, 0.42), transparent 62%),
+    linear-gradient(165deg, #190c2e, #0a0516 72%);
+  border: 2px solid rgba(255, 160, 60, 0.32);
+  border-radius: 20px;
+  padding: 8px 14px 14px;
+  margin-bottom: 16px;
+  text-align: center;
+  overflow: hidden;
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.mascotte-carte.final {
+  border-color: rgba(120, 205, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(80, 180, 255, 0.18), 0 0 30px rgba(60, 140, 255, 0.45);
+}
+
+.mascotte-scene {
+  position: relative;
+  height: 222px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0;
+}
+
+/* Halo lumineux derrière la mascotte (orange, puis bleu au stade final). */
+.mascotte-halo {
+  position: absolute;
+  z-index: 1;
+  width: 250px;
+  height: 250px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 160, 50, 0.46), rgba(255, 122, 26, 0) 68%);
+  filter: blur(3px);
+  pointer-events: none;
+  animation: halo-pulse 3.2s ease-in-out infinite;
+}
+
+.mascotte-carte.final .mascotte-halo {
+  background: radial-gradient(circle, rgba(80, 190, 255, 0.62), rgba(60, 110, 255, 0) 68%);
+  animation-duration: 2.2s;
+}
+
+/* L'image se fond dans la carte : le fond sombre disparaît (mode screen)
+   et les bords s'estompent avec un masque radial. */
+.mascotte-image {
+  position: relative;
+  z-index: 2;
+  width: 190px;
+  height: 190px;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  filter: saturate(1.08) contrast(1.04);
+  animation: mascotte-flotte 3.4s ease-in-out infinite;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Chaque stade grandit un peu : l'œuf se balance, les dragons flottent. */
+.mascotte-image.stade-1 {
+  width: 176px;
+  height: 176px;
+  animation: mascotte-balance 3.2s ease-in-out infinite;
+}
+.mascotte-image.stade-2 { width: 186px; height: 186px; }
+.mascotte-image.stade-3 { width: 194px; height: 194px; }
+.mascotte-image.stade-4 {
+  width: 202px;
+  height: 202px;
+  filter: saturate(1.1) contrast(1.05) brightness(1.04);
+}
+.mascotte-image.stade-5 {
+  width: 210px;
+  height: 210px;
+  filter: saturate(1.1) contrast(1.05) brightness(1.06);
+}
+
+/* Petites étincelles autour de la mascotte. */
+.mascotte-etincelle {
+  position: absolute;
+  z-index: 3;
+  font-size: 18px;
+  opacity: 0;
+  pointer-events: none;
+  animation: etincelle 2.6s ease-in-out infinite;
+}
+
+.mascotte-etincelle.e1 { left: calc(50% - 130px); top: 22px; }
+.mascotte-etincelle.e2 { right: calc(50% - 130px); top: 90px; animation-delay: 0.9s; }
+.mascotte-etincelle.e3 { left: calc(50% - 110px); bottom: 6px; font-size: 14px; animation-delay: 1.6s; }
+
+.mascotte-nom {
+  margin: 6px 0 2px;
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff1d6;
+}
+
+.mascotte-carte.final .mascotte-nom {
+  color: #cfeaff;
+  text-shadow: 0 0 16px rgba(90, 180, 255, 0.75);
+}
+
+.mascotte-detail {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #cbb9e8;
+}
+
+/* ============================================================
+   ANIMATION PLEIN ÉCRAN : nouveau stade de la mascotte
+   ============================================================ */
+
+body.overlay-ouvert {
+  overflow: hidden;
+}
+
+.overlay-mascotte {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: hidden;
+  isolation: isolate;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 50% 36%, rgba(255, 160, 60, 0.34), transparent 56%),
+    linear-gradient(165deg, #120a29 0%, #2f1047 46%, #571b0d 100%);
+  animation: overlay-apparait 0.35s ease both;
+}
+
+/* Stade légendaire : ambiance bleue glacée. */
+.overlay-mascotte.final {
+  background:
+    radial-gradient(circle at 50% 36%, rgba(90, 190, 255, 0.36), transparent 58%),
+    linear-gradient(165deg, #040a24 0%, #0a2560 45%, #0a4486 100%);
+}
+
+.overlay-contenu {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+  animation: overlay-contenu-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.overlay-sur-titre {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: #ffe3b0;
+}
+
+.overlay-mascotte.final .overlay-sur-titre {
+  color: #a9dcff;
+}
+
+.overlay-scene {
+  position: relative;
+  height: 366px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 0;
+}
+
+.overlay-halo {
+  position: absolute;
+  z-index: 1;
+  width: 420px;
+  height: 420px;
+  max-width: 98vw;
+  max-height: 420px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 170, 60, 0.36), rgba(255, 122, 26, 0) 67%);
+  pointer-events: none;
+  animation: halo-pulse 2.4s ease-in-out infinite;
+}
+
+.overlay-mascotte.final .overlay-halo {
+  background: radial-gradient(circle, rgba(90, 190, 255, 0.46), rgba(50, 110, 255, 0) 68%);
+  animation-duration: 1.8s;
+}
+
+/* Rayons qui tournent derrière le dragon légendaire. */
+.overlay-rayons {
+  position: absolute;
+  z-index: 1;
+  width: 440px;
+  height: 440px;
+  max-width: 98vw;
+  max-height: 440px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(150, 215, 255, 0.26) 0deg 8deg, transparent 8deg 22deg);
+  -webkit-mask: radial-gradient(circle, transparent 32%, #000 62%, transparent 74%);
+  mask: radial-gradient(circle, transparent 32%, #000 62%, transparent 74%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.overlay-mascotte.final .overlay-rayons {
+  opacity: 1;
+  animation: tourne 18s linear infinite;
+}
+
+/* Le dragon se fond dans le décor (fond sombre transparent via screen + bords estompés). */
+.overlay-image {
+  position: relative;
+  z-index: 2;
+  width: 330px;
+  height: 330px;
+  max-width: 88vw;
+  max-height: 330px;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  filter: saturate(1.08) contrast(1.04);
+  animation: overlay-pop 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.overlay-image.stade-1 { width: 300px; height: 300px; }
+.overlay-image.stade-2 { width: 312px; height: 312px; }
+.overlay-image.stade-3 { width: 322px; height: 322px; }
+.overlay-image.stade-4 { width: 332px; height: 332px; }
+.overlay-image.stade-5 { width: 340px; height: 340px; filter: saturate(1.1) contrast(1.05) brightness(1.06); }
+
+/* Ancien stade : apparaît un instant, légèrement assombri, puis s'efface. */
+.overlay-image.ancienne {
+  filter: saturate(0.78) brightness(0.74);
+  animation: overlay-ancienne 1s ease both;
+}
+
+/* Flash lumineux et éclosion au moment de l'évolution. */
+.overlay-flash {
+  position: absolute;
+  z-index: 3;
+  width: 400px;
+  height: 400px;
+  max-width: 94vw;
+  max-height: 400px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 220, 150, 0) 66%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.overlay-mascotte.transition .overlay-flash {
+  animation: overlay-flash 0.9s ease-out both;
+}
+
+.overlay-mascotte.transition .overlay-image:not(.ancienne) {
+  animation:
+    overlay-evolue 0.95s cubic-bezier(0.2, 1.5, 0.4, 1) both,
+    flottement-overlay 3.2s 0.95s ease-in-out infinite;
+}
+
+.overlay-etincelle {
+  position: absolute;
+  z-index: 4;
+  font-size: 26px;
+  opacity: 0;
+  pointer-events: none;
+  animation: etincelle-vol 1.8s ease-out infinite;
+}
+
+.oe1 { left: 4%; top: 40%; animation-delay: 0s; }
+.oe2 { right: 4%; top: 34%; animation-delay: 0.22s; }
+.oe3 { left: 16%; top: 10%; font-size: 20px; animation-delay: 0.44s; }
+.oe4 { right: 14%; top: 8%; font-size: 20px; animation-delay: 0.66s; }
+.oe5 { left: 2%; bottom: 18%; animation-delay: 0.33s; }
+.oe6 { right: 2%; bottom: 22%; animation-delay: 0.55s; }
+.oe7 { left: 26%; bottom: 4%; font-size: 18px; animation-delay: 0.8s; }
+.oe8 { right: 24%; bottom: 2%; font-size: 18px; animation-delay: 1s; }
+
+.overlay-nom {
+  margin: 6px 0 4px;
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  background: linear-gradient(90deg, #ffe14d, #ff9a3d, #ffffff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+  animation: overlay-titre-pop 0.6s 0.25s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.overlay-mascotte.final .overlay-nom {
+  background: linear-gradient(90deg, #9fe4ff, #ffffff 52%, #ffd76a);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.overlay-detail {
+  min-height: 22px;
+  margin: 0 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f4ecff;
+}
+
+.btn-overlay {
+  width: auto;
+  padding: 14px 30px;
+  color: var(--violet-fonce);
+  background: #ffffff;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+/* ============================================================
+   KEYFRAMES MASCOTTE
+   ============================================================ */
+
+@keyframes mascotte-flotte {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-8px) rotate(1.5deg); }
+}
+
+@keyframes mascotte-balance {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes halo-pulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.7; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes etincelle {
+  0%, 100% { opacity: 0; transform: scale(0.5); }
+  50% { opacity: 1; transform: scale(1.1) translateY(-5px); }
+}
+
+@keyframes overlay-apparait {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes overlay-contenu-pop {
+  from { opacity: 0; transform: translateY(18px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes overlay-pop {
+  0% { transform: scale(0.3) rotate(-12deg); opacity: 0; }
+  65% { transform: scale(1.12) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+@keyframes overlay-ancienne {
+  0% { transform: scale(0.7) rotate(-4deg); opacity: 0; }
+  25% { transform: scale(1) rotate(0); opacity: 1; }
+  80% { transform: scale(1) rotate(0); opacity: 1; }
+  100% { transform: scale(0.9) rotate(0); opacity: 0.85; }
+}
+
+@keyframes overlay-evolue {
+  0% { transform: scale(0.9) rotate(0); filter: brightness(1); }
+  28% { transform: scale(1.3) rotate(-8deg); filter: brightness(2.2); }
+  58% { transform: scale(0.94) rotate(7deg); filter: brightness(1.45); }
+  100% { transform: scale(1) rotate(0); filter: brightness(1.08); }
+}
+
+@keyframes flottement-overlay {
+  0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+  50% { transform: translateY(-10px) rotate(1.2deg); }
+}
+
+@keyframes overlay-flash {
+  0% { opacity: 0; transform: scale(0.3); }
+  30% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes overlay-titre-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tourne {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes etincelle-vol {
+  0% { opacity: 0; transform: scale(0.4) translateY(10px) rotate(0); }
+  40% { opacity: 1; transform: scale(1.2) translateY(-8px) rotate(12deg); }
+  100% { opacity: 0; transform: scale(0.8) translateY(-31px) rotate(-10deg); }
+}
+
+/* Petit écran peu haut : l'animation tient sans déborder. */
+@media (max-height: 700px) {
+  .overlay-scene { height: 285px; }
+  .overlay-halo { width: 310px; height: 310px; }
+  .overlay-rayons { width: 340px; height: 340px; }
+  .overlay-image { width: 250px; height: 250px; }
+  .overlay-image.stade-1 { width: 228px; height: 228px; }
+  .overlay-image.stade-2 { width: 236px; height: 236px; }
+  .overlay-image.stade-3 { width: 242px; height: 242px; }
+  .overlay-image.stade-4 { width: 248px; height: 248px; }
+  .overlay-image.stade-5 { width: 254px; height: 254px; }
+  .overlay-nom { font-size: 30px; }
+  .overlay-detail { margin-bottom: 12px; }
+}
+
+/* Respecte les personnes qui préfèrent moins d'animations. */
+@media (prefers-reduced-motion: reduce) {
+  .mascotte-image,
+  .mascotte-image.stade-1,
+  .mascotte-halo,
+  .mascotte-etincelle,
+  .overlay-mascotte,
+  .overlay-contenu,
+  .overlay-rayons,
+  .overlay-halo,
+  .overlay-image,
+  .overlay-image.ancienne,
+  .overlay-mascotte.transition .overlay-image:not(.ancienne),
+  .overlay-mascotte.transition .overlay-flash,
+  .overlay-nom,
+  .overlay-etincelle {
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 #btn-deconnexion {
   margin-top: 6px;
 }
