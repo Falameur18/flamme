@@ -26,6 +26,8 @@
 
   let utilisateurCourant = null;
   let groupeActuel = null;
+  let etatFlamme = null;
+  let canalFlamme = null;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
@@ -257,6 +259,8 @@
     if (!utilisateurCourant) {
       return;
     }
+    desabonnerFlamme();
+    etatFlamme = null;
     try {
       const { data: membres, error: erreurMembres } = await supabase
         .from("group_members")
@@ -297,6 +301,13 @@
       groupeActuel = null;
     }
     afficherGroupe();
+    if (groupeActuel) {
+      abonnerFlamme(groupeActuel.id);
+      await chargerEtatFlamme();
+    } else {
+      etatFlamme = null;
+      afficherEtatFlamme();
+    }
   }
 
   // Affiche soit les formulaires (pas de groupe), soit la carte du groupe.
@@ -318,23 +329,53 @@
     $("groupe-nb").textContent = String(groupeActuel.membres.length);
     viderMessage($("msg-copier"));
 
-    // Liste des 4 places : membres présents puis places libres.
+    afficherMembres();
+  }
+
+  // Affiche les 4 places : membres présents (avec leur statut du jour) puis places libres.
+  function afficherMembres() {
     const liste = $("liste-membres");
     liste.innerHTML = "";
+
+    // Statuts "a flambé aujourd'hui" fournis par le serveur, associés par pseudo.
+    const statuts = {};
+    if (etatFlamme && Array.isArray(etatFlamme.membres_etat)) {
+      etatFlamme.membres_etat.forEach((membre) => {
+        statuts[membre.pseudo] = membre.a_flamme === true;
+      });
+    }
+
     for (let i = 0; i < MAX_MEMBRES; i++) {
       const element = document.createElement("li");
       const membre = groupeActuel.membres[i];
+
       if (membre) {
         element.className = "membre";
         const estMoi = utilisateurCourant && membre.id === utilisateurCourant.id;
         if (estMoi) {
           element.classList.add("moi");
         }
-        element.textContent = membre.pseudo + (estMoi ? " (toi)" : "");
+
+        const pseudo = document.createElement("span");
+        pseudo.className = "membre-pseudo";
+        pseudo.textContent = membre.pseudo + (estMoi ? " (toi)" : "");
+        element.appendChild(pseudo);
+
+        // Le statut n'apparaît que lorsque l'état de la flamme est chargé.
+        if (etatFlamme) {
+          const aFlamme = statuts[membre.pseudo] === true;
+          const badge = document.createElement("span");
+          badge.className = "membre-statut" + (aFlamme ? " fait" : "");
+          badge.textContent = aFlamme ? "✅" : "⏳";
+          badge.title = aFlamme ? "A flambé aujourd'hui" : "N'a pas encore flambé";
+          badge.setAttribute("aria-label", badge.title);
+          element.appendChild(badge);
+        }
       } else {
         element.className = "membre place-libre";
         element.textContent = "Place libre";
       }
+
       liste.appendChild(element);
     }
   }
@@ -420,6 +461,147 @@
   });
 
   // =====================================================================
+  // FLAMME DU JOUR (Phase 3)
+  // =====================================================================
+
+  // Écoute les changements de flammes du groupe en temps réel (Supabase Realtime).
+  function abonnerFlamme(groupId) {
+    desabonnerFlamme();
+    if (!groupId) {
+      return;
+    }
+    canalFlamme = supabase
+      .channel("flamme-" + groupId)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "flames", filter: "group_id=eq." + groupId },
+        () => {
+          chargerEtatFlamme();
+        }
+      )
+      .subscribe();
+  }
+
+  function desabonnerFlamme() {
+    if (canalFlamme) {
+      supabase.removeChannel(canalFlamme);
+      canalFlamme = null;
+    }
+  }
+
+  // Traduit les erreurs de la flamme en messages clairs.
+  function messageErreurFlamme(erreur) {
+    const texte = erreur && erreur.message ? erreur.message : "";
+    if (texte.indexOf("DEJA_FLAMME") !== -1) return "Tu as déjà flambé aujourd'hui. Reviens demain !";
+    if (texte.indexOf("PAS_DE_GROUPE") !== -1) return "Tu dois d'abord rejoindre un groupe.";
+    if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
+    return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
+  }
+
+  // Récupère l'état de la flamme du jour auprès du serveur.
+  async function chargerEtatFlamme() {
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc("etat_flamme_du_jour");
+      if (error) {
+        throw error;
+      }
+      etatFlamme = data;
+    } catch (erreur) {
+      etatFlamme = null;
+    }
+    afficherEtatFlamme();
+    afficherMembres();
+  }
+
+  // Petit texte qui explique où en est la flamme.
+  function texteFlamme(etat) {
+    if (!etat) {
+      return "Chargement de la flamme...";
+    }
+    if (etat.validee) {
+      return "Flamme validée aujourd'hui ! 🔥";
+    }
+    if (etat.membres < MAX_MEMBRES) {
+      const places = MAX_MEMBRES - etat.membres;
+      return "Encore " + places + (places > 1 ? " places libres" : " place libre") +
+        " : il faut 4 membres pour valider la flamme.";
+    }
+    const restants = MAX_MEMBRES - etat.flammes;
+    if (restants === 1) {
+      return "Plus qu'un pote à flammer pour valider la flamme !";
+    }
+    return "Il manque " + restants + " potes pour valider la flamme !";
+  }
+
+  // Met à jour la jauge, le message et le bouton.
+  function afficherEtatFlamme() {
+    const pct = etatFlamme && typeof etatFlamme.pourcentage === "number" ? etatFlamme.pourcentage : 0;
+
+    $("flamme-pourcentage").textContent = String(pct);
+    $("jauge-remplissage").style.width = pct + "%";
+    $("jauge-flamme").setAttribute("aria-valuenow", String(pct));
+    $("flamme-message").textContent = texteFlamme(etatFlamme);
+    $("bloc-flamme-jour").classList.toggle("validee", !!(etatFlamme && etatFlamme.validee));
+
+    const bouton = $("btn-flammer");
+    if (etatFlamme && etatFlamme.jai_flamme) {
+      bouton.disabled = true;
+      bouton.textContent = "Déjà flammé aujourd'hui ✅";
+    } else {
+      bouton.disabled = !etatFlamme;
+      bouton.textContent = "Flammer 🔥";
+    }
+  }
+
+  // --- Flammer ---
+  $("btn-flammer").addEventListener("click", async () => {
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+
+    const message = $("msg-flammer");
+    const bouton = $("btn-flammer");
+    viderMessage(message);
+
+    bouton.disabled = true;
+    bouton.textContent = "Flamme...";
+
+    try {
+      const { data, error } = await supabase.rpc("flammer");
+      if (error) {
+        afficherMessage(message, messageErreurFlamme(error), "erreur");
+        await chargerEtatFlamme();
+        return;
+      }
+      etatFlamme = data;
+      afficherEtatFlamme();
+      afficherMembres();
+      afficherMessage(message, "Bien joué, tu as flambé ! 🔥", "succes");
+    } catch (erreur) {
+      afficherMessage(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      afficherEtatFlamme();
+    }
+  });
+
+  // Rafraîchit l'état quand on revient sur l'onglet, et toutes les 45 secondes,
+  // pour voir arriver les flammes des potes sans recharger la page.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && utilisateurCourant && groupeActuel) {
+      chargerEtatFlamme();
+    }
+  });
+
+  setInterval(() => {
+    if (utilisateurCourant && groupeActuel) {
+      chargerEtatFlamme();
+    }
+  }, 45000);
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -432,12 +614,16 @@
       viderMessage($("msg-creer-groupe"));
       viderMessage($("msg-rejoindre"));
       viderMessage($("msg-copier"));
+      viderMessage($("msg-flammer"));
       montrerEcran("connecte");
       chargerGroupe();
     } else {
       utilisateurCourant = null;
       groupeActuel = null;
+      etatFlamme = null;
+      desabonnerFlamme();
       $("pseudo-affiche").textContent = "";
+      afficherEtatFlamme();
       montrerEcran("accueil");
     }
   }

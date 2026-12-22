@@ -29,8 +29,8 @@
 | # | Phase | Statut |
 |---|---|---|
 | 1 | Socle + comptes (accueil, inscription, connexion, déconnexion) | ✅ fusionnée (PR #2), en ligne |
-| 2 | Groupes de 4 (créer, code d'invitation, rejoindre, membres) | en cours (branche `phase-2-groupes`) |
-| 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | à faire |
+| 2 | Groupes de 4 (créer, code d'invitation, rejoindre, membres) | ✅ fusionnée (PR #3), en ligne |
+| 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | en cours (branche `phase-3-flamme`) |
 | 4 | Mascotte (stades selon les jours de flamme validés) | à faire |
 | 5 | Chat de groupe (temps réel) | à faire |
 | 6 | Finitions (mobile, erreurs, RLS, test à 2-3) | à faire |
@@ -38,3 +38,4 @@
 ### Journal
 - 21/12/2026 : Phase 1 commencée (branche `phase-1-comptes`). Photo de profil ajoutée au backlog (hors V1).
 - 21/12/2026 : Phase 1 fusionnée (PR #2) et en ligne sur https://flamme-app.netlify.app. Phase 2 commencée (branche `phase-2-groupes`).
+- 21/12/2026 : Phase 2 fusionnée (PR #3). Phase 3 commencée (branche `phase-3-flamme`) : table `flames`, fonctions `flammer()` et `etat_flamme_du_jour()`, jauge et bouton dans l'app.

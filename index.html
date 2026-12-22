@@ -108,10 +108,32 @@
           <p id="msg-copier" class="message" role="status" aria-live="polite"></p>
         </div>
 
+        <!-- Flamme du jour -->
+        <div class="flamme-jour" id="bloc-flamme-jour">
+          <div class="flamme-entete">
+            <span class="flamme-emoji" aria-hidden="true">🔥</span>
+            <div class="flamme-titres">
+              <p class="flamme-titre">Flamme du jour</p>
+              <p class="flamme-pct"><span id="flamme-pourcentage">0</span> %</p>
+            </div>
+          </div>
+
+          <div id="jauge-flamme" class="jauge" role="progressbar"
+               aria-label="Progression de la flamme du jour"
+               aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="jauge-remplissage" class="jauge-remplissage"></div>
+          </div>
+
+          <p id="flamme-message" class="flamme-message">Chargement de la flamme...</p>
+
+          <button id="btn-flammer" class="btn btn-principal" type="button">Flammer 🔥</button>
+          <p id="msg-flammer" class="message" role="status" aria-live="polite"></p>
+        </div>
+
         <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
         <ul id="liste-membres" class="membres"></ul>
 
-        <p class="tagline petit">La flamme du jour et la mascotte arrivent à la prochaine étape 🔥</p>
+        <p class="tagline petit">La mascotte arrive à la prochaine étape 🐣</p>
       </div>
 
       <button id="btn-deconnexion" class="btn btn-secondaire" type="button">Se déconnecter</button>
