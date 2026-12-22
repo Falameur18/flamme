@@ -31,7 +31,7 @@
 | 1 | Socle + comptes (accueil, inscription, connexion, déconnexion) | ✅ fusionnée (PR #2), en ligne |
 | 2 | Groupes de 4 (créer, code d'invitation, rejoindre, membres) | ✅ fusionnée (PR #3), en ligne |
 | 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | ✅ fusionnée (PR #4), en ligne |
-| 4 | Mascotte (stades selon les jours de flamme validés) | en cours (branche `phase-4-mascotte`) |
+| 4 | Mascotte (stades selon les jours de flamme validés) | ✅ fusionnée (PR #5), en ligne |
 | 5 | Chat de groupe (temps réel) | à faire |
 | 6 | Finitions (mobile, erreurs, RLS, test à 2-3) | à faire |
 
@@ -40,3 +40,4 @@
 - 21/12/2026 : Phase 1 fusionnée (PR #2) et en ligne sur https://flamme-app.netlify.app. Phase 2 commencée (branche `phase-2-groupes`).
 - 21/12/2026 : Phase 2 fusionnée (PR #3). Phase 3 commencée (branche `phase-3-flamme`) : table `flames`, fonctions `flammer()` et `etat_flamme_du_jour()`, jauge et bouton dans l'app.
 - 22/12/2026 : Phase 3 fusionnée (PR #4) : temps réel des flammes (Realtime) et libellé « Déjà flammé aujourd'hui ». Phase 4 commencée (branche `phase-4-mascotte`) : mascotte à 5 stades (Œuf, Bébé dragon, Jeune dragon, Dragon vétéran, Dragon légendaire) avec illustrations dédiées fondues dans la carte et l'écran (sans cadre photo), animations CSS (flottement, halo, étincelles), animation plein écran à chaque nouveau stade (rejouée à la connexion si ratée) et ambiance bleue au stade légendaire.
+- 22/12/2026 : Phase 4 fusionnée (PR #5) et en ligne : mascotte à 5 dragons illustrés (Œuf, Bébé dragon, Jeune dragon, Dragon vétéran, Dragon légendaire) fondus dans la carte et l'écran, animation plein écran à chaque nouveau stade, tableau de suivi `mascot_seen` remis à zéro pour tous les comptes.
