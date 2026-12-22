@@ -30,8 +30,8 @@
 |---|---|---|
 | 1 | Socle + comptes (accueil, inscription, connexion, déconnexion) | ✅ fusionnée (PR #2), en ligne |
 | 2 | Groupes de 4 (créer, code d'invitation, rejoindre, membres) | ✅ fusionnée (PR #3), en ligne |
-| 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | en cours (branche `phase-3-flamme`) |
-| 4 | Mascotte (stades selon les jours de flamme validés) | à faire |
+| 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | ✅ fusionnée (PR #4), en ligne |
+| 4 | Mascotte (stades selon les jours de flamme validés) | en cours (branche `phase-4-mascotte`) |
 | 5 | Chat de groupe (temps réel) | à faire |
 | 6 | Finitions (mobile, erreurs, RLS, test à 2-3) | à faire |
 
@@ -39,3 +39,4 @@
 - 21/12/2026 : Phase 1 commencée (branche `phase-1-comptes`). Photo de profil ajoutée au backlog (hors V1).
 - 21/12/2026 : Phase 1 fusionnée (PR #2) et en ligne sur https://flamme-app.netlify.app. Phase 2 commencée (branche `phase-2-groupes`).
 - 21/12/2026 : Phase 2 fusionnée (PR #3). Phase 3 commencée (branche `phase-3-flamme`) : table `flames`, fonctions `flammer()` et `etat_flamme_du_jour()`, jauge et bouton dans l'app.
+- 22/12/2026 : Phase 3 fusionnée (PR #4) : temps réel des flammes (Realtime) et libellé « Déjà flammé aujourd'hui ». Phase 4 commencée (branche `phase-4-mascotte`) : mascotte CSS évolutive, animation plein écran à chaque nouveau stade (rejouée à la connexion si ratée), trône enflammé + couronne au dernier stade.
