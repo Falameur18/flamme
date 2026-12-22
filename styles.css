@@ -451,12 +451,13 @@ form .btn {
 
 .mascotte-carte {
   position: relative;
+  isolation: isolate;
   background:
-    radial-gradient(circle at 50% 24%, rgba(120, 60, 190, 0.55), transparent 62%),
-    linear-gradient(165deg, #24113f, #140a26 70%);
-  border: 2px solid rgba(255, 160, 60, 0.35);
+    radial-gradient(circle at 50% 26%, rgba(110, 55, 180, 0.42), transparent 62%),
+    linear-gradient(165deg, #190c2e, #0a0516 72%);
+  border: 2px solid rgba(255, 160, 60, 0.32);
   border-radius: 20px;
-  padding: 10px 14px 14px;
+  padding: 8px 14px 14px;
   margin-bottom: 16px;
   text-align: center;
   overflow: hidden;
@@ -470,39 +471,46 @@ form .btn {
 
 .mascotte-scene {
   position: relative;
-  height: 188px;
+  height: 222px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 /* Halo lumineux derrière la mascotte (orange, puis bleu au stade final). */
 .mascotte-halo {
   position: absolute;
-  width: 190px;
-  height: 190px;
+  z-index: 1;
+  width: 250px;
+  height: 250px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 160, 50, 0.6), rgba(255, 122, 26, 0) 68%);
+  background: radial-gradient(circle, rgba(255, 160, 50, 0.46), rgba(255, 122, 26, 0) 68%);
   filter: blur(3px);
   pointer-events: none;
   animation: halo-pulse 3.2s ease-in-out infinite;
 }
 
 .mascotte-carte.final .mascotte-halo {
-  background: radial-gradient(circle, rgba(80, 190, 255, 0.7), rgba(60, 110, 255, 0) 68%);
+  background: radial-gradient(circle, rgba(80, 190, 255, 0.62), rgba(60, 110, 255, 0) 68%);
   animation-duration: 2.2s;
 }
 
+/* L'image se fond dans la carte : le fond sombre disparaît (mode screen)
+   et les bords s'estompent avec un masque radial. */
 .mascotte-image {
   position: relative;
   z-index: 2;
-  width: 150px;
-  height: 150px;
+  width: 190px;
+  height: 190px;
   object-fit: cover;
-  border-radius: 24px;
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 122, 26, 0.35);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  filter: saturate(1.08) contrast(1.04);
   animation: mascotte-flotte 3.4s ease-in-out infinite;
   user-select: none;
   -webkit-user-drag: none;
@@ -510,22 +518,21 @@ form .btn {
 
 /* Chaque stade grandit un peu : l'œuf se balance, les dragons flottent. */
 .mascotte-image.stade-1 {
-  width: 138px;
-  height: 138px;
+  width: 176px;
+  height: 176px;
   animation: mascotte-balance 3.2s ease-in-out infinite;
 }
-.mascotte-image.stade-2 { width: 144px; height: 144px; }
-.mascotte-image.stade-3 { width: 152px; height: 152px; }
+.mascotte-image.stade-2 { width: 186px; height: 186px; }
+.mascotte-image.stade-3 { width: 194px; height: 194px; }
 .mascotte-image.stade-4 {
-  width: 160px;
-  height: 160px;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 0 28px rgba(255, 140, 30, 0.55);
+  width: 202px;
+  height: 202px;
+  filter: saturate(1.1) contrast(1.05) brightness(1.04);
 }
 .mascotte-image.stade-5 {
-  width: 166px;
-  height: 166px;
-  border-color: rgba(130, 210, 255, 0.55);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 0 32px rgba(60, 150, 255, 0.8);
+  width: 210px;
+  height: 210px;
+  filter: saturate(1.1) contrast(1.05) brightness(1.06);
 }
 
 /* Petites étincelles autour de la mascotte. */
@@ -538,9 +545,9 @@ form .btn {
   animation: etincelle 2.6s ease-in-out infinite;
 }
 
-.mascotte-etincelle.e1 { left: calc(50% - 106px); top: 28px; }
-.mascotte-etincelle.e2 { right: calc(50% - 106px); top: 78px; animation-delay: 0.9s; }
-.mascotte-etincelle.e3 { left: calc(50% - 88px); bottom: 8px; font-size: 14px; animation-delay: 1.6s; }
+.mascotte-etincelle.e1 { left: calc(50% - 130px); top: 22px; }
+.mascotte-etincelle.e2 { right: calc(50% - 130px); top: 90px; animation-delay: 0.9s; }
+.mascotte-etincelle.e3 { left: calc(50% - 110px); bottom: 6px; font-size: 14px; animation-delay: 1.6s; }
 
 .mascotte-nom {
   margin: 6px 0 2px;
@@ -579,18 +586,19 @@ body.overlay-ouvert {
   justify-content: center;
   padding: 20px;
   overflow: hidden;
+  isolation: isolate;
   color: #ffffff;
   background:
-    radial-gradient(circle at 50% 36%, rgba(255, 170, 60, 0.4), transparent 56%),
-    linear-gradient(165deg, #2a0f4d 0%, #5b1d6e 45%, #b03a12 100%);
+    radial-gradient(circle at 50% 36%, rgba(255, 160, 60, 0.34), transparent 56%),
+    linear-gradient(165deg, #120a29 0%, #2f1047 46%, #571b0d 100%);
   animation: overlay-apparait 0.35s ease both;
 }
 
 /* Stade légendaire : ambiance bleue glacée. */
 .overlay-mascotte.final {
   background:
-    radial-gradient(circle at 50% 36%, rgba(90, 190, 255, 0.45), transparent 58%),
-    linear-gradient(165deg, #050b2e 0%, #0b2a6b 45%, #0d5aa8 100%);
+    radial-gradient(circle at 50% 36%, rgba(90, 190, 255, 0.36), transparent 58%),
+    linear-gradient(165deg, #040a24 0%, #0a2560 45%, #0a4486 100%);
 }
 
 .overlay-contenu {
@@ -616,39 +624,41 @@ body.overlay-ouvert {
 
 .overlay-scene {
   position: relative;
-  height: 290px;
+  height: 366px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 8px;
+  margin: 0 auto 0;
 }
 
 .overlay-halo {
   position: absolute;
-  width: 320px;
-  height: 320px;
-  max-width: 86vw;
-  max-height: 320px;
+  z-index: 1;
+  width: 420px;
+  height: 420px;
+  max-width: 98vw;
+  max-height: 420px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 170, 60, 0.55), rgba(255, 122, 26, 0) 67%);
+  background: radial-gradient(circle, rgba(255, 170, 60, 0.36), rgba(255, 122, 26, 0) 67%);
   pointer-events: none;
   animation: halo-pulse 2.4s ease-in-out infinite;
 }
 
 .overlay-mascotte.final .overlay-halo {
-  background: radial-gradient(circle, rgba(90, 190, 255, 0.65), rgba(50, 110, 255, 0) 68%);
+  background: radial-gradient(circle, rgba(90, 190, 255, 0.46), rgba(50, 110, 255, 0) 68%);
   animation-duration: 1.8s;
 }
 
 /* Rayons qui tournent derrière le dragon légendaire. */
 .overlay-rayons {
   position: absolute;
-  width: 330px;
-  height: 330px;
-  max-width: 90vw;
-  max-height: 330px;
+  z-index: 1;
+  width: 440px;
+  height: 440px;
+  max-width: 98vw;
+  max-height: 440px;
   border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg, rgba(150, 215, 255, 0.3) 0deg 8deg, transparent 8deg 22deg);
+  background: repeating-conic-gradient(from 0deg, rgba(150, 215, 255, 0.26) 0deg 8deg, transparent 8deg 22deg);
   -webkit-mask: radial-gradient(circle, transparent 32%, #000 62%, transparent 74%);
   mask: radial-gradient(circle, transparent 32%, #000 62%, transparent 74%);
   opacity: 0;
@@ -661,36 +671,32 @@ body.overlay-ouvert {
   animation: tourne 18s linear infinite;
 }
 
+/* Le dragon se fond dans le décor (fond sombre transparent via screen + bords estompés). */
 .overlay-image {
   position: relative;
   z-index: 2;
-  width: 230px;
-  height: 230px;
-  max-width: 68vw;
-  max-height: 230px;
+  width: 330px;
+  height: 330px;
+  max-width: 88vw;
+  max-height: 330px;
   object-fit: cover;
-  border-radius: 30px;
-  border: 3px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 36px rgba(255, 122, 26, 0.55);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side at 50% 50%, #000 64%, rgba(0, 0, 0, 0) 100%);
+  filter: saturate(1.08) contrast(1.04);
   animation: overlay-pop 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both;
   user-select: none;
   -webkit-user-drag: none;
 }
 
-.overlay-image.stade-1 { width: 205px; height: 205px; }
-.overlay-image.stade-2 { width: 216px; height: 216px; }
-.overlay-image.stade-3 { width: 224px; height: 224px; }
-.overlay-image.stade-4 {
-  width: 232px;
-  height: 232px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 42px rgba(255, 140, 30, 0.7);
-}
-.overlay-image.stade-5 {
-  width: 238px;
-  height: 238px;
-  border-color: rgba(140, 215, 255, 0.6);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), 0 0 52px rgba(70, 170, 255, 0.9);
-}
+.overlay-image.stade-1 { width: 300px; height: 300px; }
+.overlay-image.stade-2 { width: 312px; height: 312px; }
+.overlay-image.stade-3 { width: 322px; height: 322px; }
+.overlay-image.stade-4 { width: 332px; height: 332px; }
+.overlay-image.stade-5 { width: 340px; height: 340px; filter: saturate(1.1) contrast(1.05) brightness(1.06); }
 
 /* Ancien stade : apparaît un instant, légèrement assombri, puis s'efface. */
 .overlay-image.ancienne {
@@ -702,10 +708,10 @@ body.overlay-ouvert {
 .overlay-flash {
   position: absolute;
   z-index: 3;
-  width: 300px;
-  height: 300px;
-  max-width: 84vw;
-  max-height: 300px;
+  width: 400px;
+  height: 400px;
+  max-width: 94vw;
+  max-height: 400px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 220, 150, 0) 66%);
   opacity: 0;
@@ -856,14 +862,16 @@ body.overlay-ouvert {
 }
 
 /* Petit écran peu haut : l'animation tient sans déborder. */
-@media (max-height: 640px) {
-  .overlay-scene { height: 240px; }
-  .overlay-image { width: 190px; height: 190px; }
-  .overlay-image.stade-1 { width: 172px; height: 172px; }
-  .overlay-image.stade-2 { width: 180px; height: 180px; }
-  .overlay-image.stade-3 { width: 186px; height: 186px; }
-  .overlay-image.stade-4 { width: 192px; height: 192px; }
-  .overlay-image.stade-5 { width: 198px; height: 198px; }
+@media (max-height: 700px) {
+  .overlay-scene { height: 285px; }
+  .overlay-halo { width: 310px; height: 310px; }
+  .overlay-rayons { width: 340px; height: 340px; }
+  .overlay-image { width: 250px; height: 250px; }
+  .overlay-image.stade-1 { width: 228px; height: 228px; }
+  .overlay-image.stade-2 { width: 236px; height: 236px; }
+  .overlay-image.stade-3 { width: 242px; height: 242px; }
+  .overlay-image.stade-4 { width: 248px; height: 248px; }
+  .overlay-image.stade-5 { width: 254px; height: 254px; }
   .overlay-nom { font-size: 30px; }
   .overlay-detail { margin-bottom: 12px; }
 }
