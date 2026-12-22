@@ -17,6 +17,20 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Les 5 stades de la mascotte (images dans assets/mascotte/).
+  const IMAGES_MASCOTTE = {
+    1: "assets/mascotte/stade-1.webp",
+    2: "assets/mascotte/stade-2.webp",
+    3: "assets/mascotte/stade-3.webp",
+    4: "assets/mascotte/stade-4.webp",
+    5: "assets/mascotte/stade-5.webp"
+  };
+  // On précharge les images pour que l'animation plein écran soit instantanée.
+  Object.keys(IMAGES_MASCOTTE).forEach((stade) => {
+    const image = new Image();
+    image.src = IMAGES_MASCOTTE[stade];
+  });
+
   const ecrans = {
     accueil: $("ecran-accueil"),
     inscription: $("ecran-inscription"),
@@ -645,18 +659,18 @@
       return;
     }
 
-    const corps = $("mascotte-corps");
+    const image = $("mascotte-image");
+    image.src = IMAGES_MASCOTTE[m.stade];
+    image.alt = "Mascotte du groupe : " + m.nom;
     for (let i = 1; i <= 5; i++) {
-      corps.classList.remove("stade-" + i);
+      image.classList.remove("stade-" + i);
     }
-    corps.classList.add("stade-" + m.stade);
+    image.classList.add("stade-" + m.stade);
 
     $("mascotte-nom").textContent = m.nom;
     $("mascotte-detail").textContent = detailMascotte(m);
 
     const final = m.stade === 5;
-    $("mascotte-trone").classList.toggle("cache", !final);
-    $("mascotte-couronne").classList.toggle("cache", !final);
     $("bloc-mascotte").classList.toggle("final", final);
 
     if (m.a_nouveau_stade && !animationMascotteEnCours) {
@@ -679,16 +693,13 @@
     nettoyerMinuteursMascotte();
 
     const overlay = $("overlay-mascotte");
-    const corps = $("overlay-mascotte-corps");
-    const couronne = $("overlay-couronne");
-    const trone = $("overlay-throne");
+    const image = $("overlay-image");
 
+    // On montre d'abord l'ancien stade (un peu assombri), puis il évolue.
     const stadeAncien = Math.min(Math.max(m.stade_vu || 1, 1), m.stade);
-    corps.className = "mascotte-corps overlay-corps stade-" + stadeAncien;
+    image.src = IMAGES_MASCOTTE[stadeAncien];
+    image.className = "overlay-image stade-" + stadeAncien + " ancienne";
     overlay.classList.remove("transition", "final");
-    couronne.classList.add("cache");
-    couronne.classList.remove("descend");
-    trone.classList.add("cache");
     overlay.classList.remove("cache");
     document.body.classList.add("overlay-ouvert");
 
@@ -697,15 +708,13 @@
 
     // Laisse un instant l'ancien stade visible, puis passe au nouveau.
     minuteursMascotte.push(setTimeout(() => {
-      corps.className = "mascotte-corps overlay-corps stade-" + m.stade;
+      image.src = IMAGES_MASCOTTE[m.stade];
+      image.className = "overlay-image stade-" + m.stade;
       overlay.classList.add("transition");
       if (m.stade === 5) {
         overlay.classList.add("final");
-        trone.classList.remove("cache");
-        couronne.classList.remove("cache");
-        couronne.classList.add("descend");
       }
-    }, 850));
+    }, 1000));
 
     // Fermeture automatique pour ne pas bloquer l'écran.
     minuteurFermetureMascotte = setTimeout(() => {

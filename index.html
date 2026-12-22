@@ -101,18 +101,16 @@
       <div id="bloc-groupe" class="cache">
         <p class="nom-groupe" id="groupe-nom-affiche"></p>
 
-        <!-- Mascotte du groupe -->
+        <!-- Mascotte du groupe : 5 dragons illustrés qui évoluent -->
         <div class="mascotte-carte" id="bloc-mascotte">
           <div class="mascotte-scene">
-            <div class="mascotte-trone cache" id="mascotte-trone" aria-hidden="true"></div>
-            <div class="mascotte-corps stade-1" id="mascotte-corps" aria-hidden="true">
-              <span class="mascotte-oeil gauche"></span>
-              <span class="mascotte-oeil droit"></span>
-              <span class="mascotte-bouche"></span>
-            </div>
-            <span class="mascotte-couronne cache" id="mascotte-couronne" aria-hidden="true">👑</span>
+            <span class="mascotte-halo" aria-hidden="true"></span>
             <span class="mascotte-etincelle e1" aria-hidden="true">✨</span>
             <span class="mascotte-etincelle e2" aria-hidden="true">✨</span>
+            <span class="mascotte-etincelle e3" aria-hidden="true">✨</span>
+            <img id="mascotte-image" class="mascotte-image stade-1"
+                 src="assets/mascotte/stade-1.webp"
+                 alt="Mascotte du groupe : Œuf" draggable="false">
           </div>
           <p class="mascotte-nom" id="mascotte-nom">Œuf</p>
           <p class="mascotte-detail" id="mascotte-detail">0 jour de flamme validé</p>
@@ -150,7 +148,7 @@
         <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
         <ul id="liste-membres" class="membres"></ul>
 
-        <p class="tagline petit">La mascotte arrive à la prochaine étape 🐣</p>
+        <p class="tagline petit">La mascotte grandit à chaque flamme validée 🐉</p>
       </div>
 
       <button id="btn-deconnexion" class="btn btn-secondaire" type="button">Se déconnecter</button>
@@ -163,21 +161,21 @@
     <div class="overlay-contenu">
       <p class="overlay-sur-titre">Ta mascotte évolue !</p>
       <div class="overlay-scene">
-        <div class="mascotte-trone overlay-trone cache" id="overlay-throne" aria-hidden="true"></div>
-        <div class="mascotte-corps overlay-corps stade-1" id="overlay-mascotte-corps" aria-hidden="true">
-          <span class="mascotte-oeil gauche"></span>
-          <span class="mascotte-oeil droit"></span>
-          <span class="mascotte-bouche"></span>
-        </div>
-        <span class="overlay-couronne cache" id="overlay-couronne" aria-hidden="true">👑</span>
+        <span class="overlay-rayons" aria-hidden="true"></span>
+        <span class="overlay-halo" aria-hidden="true"></span>
+        <img id="overlay-image" class="overlay-image stade-1"
+             src="assets/mascotte/stade-1.webp" alt="" draggable="false">
+        <span class="overlay-flash" aria-hidden="true"></span>
         <span class="overlay-etincelle oe1" aria-hidden="true">✨</span>
         <span class="overlay-etincelle oe2" aria-hidden="true">✨</span>
         <span class="overlay-etincelle oe3" aria-hidden="true">✨</span>
         <span class="overlay-etincelle oe4" aria-hidden="true">✨</span>
         <span class="overlay-etincelle oe5" aria-hidden="true">✨</span>
         <span class="overlay-etincelle oe6" aria-hidden="true">✨</span>
+        <span class="overlay-etincelle oe7" aria-hidden="true">✨</span>
+        <span class="overlay-etincelle oe8" aria-hidden="true">✨</span>
       </div>
-      <h2 id="overlay-nom" class="overlay-nom">Bébé flamme</h2>
+      <h2 id="overlay-nom" class="overlay-nom">Bébé dragon</h2>
       <p id="overlay-detail" class="overlay-detail"></p>
       <button id="btn-fermer-overlay" class="btn btn-overlay" type="button">Trop bien ! 🔥</button>
     </div>
