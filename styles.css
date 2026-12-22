@@ -871,7 +871,22 @@ body.chat-ouvert {
   font-size: 16px; /* 16px minimum pour éviter le zoom auto sur mobile */
   line-height: 1.4;
   resize: none;
-  overflow-y: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(165, 130, 255, 0.45) transparent;
+}
+
+.chat-saisie::-webkit-scrollbar {
+  width: 4px;
+}
+
+.chat-saisie::-webkit-scrollbar-thumb {
+  background: rgba(165, 130, 255, 0.45);
+  border-radius: 4px;
+}
+
+.chat-saisie::-webkit-scrollbar-button {
+  display: none;
 }
 
 .chat-saisie::placeholder {

@@ -1080,7 +1080,11 @@
       return;
     }
     champ.style.height = "auto";
-    champ.style.height = Math.min(champ.scrollHeight || 38, 110) + "px";
+    const hauteurContenu = champ.scrollHeight || 38;
+    const hauteurMax = 110;
+    champ.style.height = Math.min(hauteurContenu, hauteurMax) + "px";
+    // La barre de défilement n'apparaît que si le texte dépasse la hauteur max.
+    champ.style.overflowY = hauteurContenu > hauteurMax ? "auto" : "hidden";
   }
 
   // Met à jour le compteur de caractères sous la zone de saisie.
