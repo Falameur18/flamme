@@ -27,6 +27,7 @@
   let utilisateurCourant = null;
   let groupeActuel = null;
   let etatFlamme = null;
+  let canalFlamme = null;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
@@ -258,6 +259,7 @@
     if (!utilisateurCourant) {
       return;
     }
+    desabonnerFlamme();
     etatFlamme = null;
     try {
       const { data: membres, error: erreurMembres } = await supabase
@@ -300,6 +302,7 @@
     }
     afficherGroupe();
     if (groupeActuel) {
+      abonnerFlamme(groupeActuel.id);
       await chargerEtatFlamme();
     } else {
       etatFlamme = null;
@@ -461,6 +464,31 @@
   // FLAMME DU JOUR (Phase 3)
   // =====================================================================
 
+  // Écoute les changements de flammes du groupe en temps réel (Supabase Realtime).
+  function abonnerFlamme(groupId) {
+    desabonnerFlamme();
+    if (!groupId) {
+      return;
+    }
+    canalFlamme = supabase
+      .channel("flamme-" + groupId)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "flames", filter: "group_id=eq." + groupId },
+        () => {
+          chargerEtatFlamme();
+        }
+      )
+      .subscribe();
+  }
+
+  function desabonnerFlamme() {
+    if (canalFlamme) {
+      supabase.removeChannel(canalFlamme);
+      canalFlamme = null;
+    }
+  }
+
   // Traduit les erreurs de la flamme en messages clairs.
   function messageErreurFlamme(erreur) {
     const texte = erreur && erreur.message ? erreur.message : "";
@@ -521,7 +549,7 @@
     const bouton = $("btn-flammer");
     if (etatFlamme && etatFlamme.jai_flamme) {
       bouton.disabled = true;
-      bouton.textContent = "Déjà flambé aujourd'hui ✅";
+      bouton.textContent = "Déjà flammé aujourd'hui ✅";
     } else {
       bouton.disabled = !etatFlamme;
       bouton.textContent = "Flammer 🔥";
@@ -593,6 +621,7 @@
       utilisateurCourant = null;
       groupeActuel = null;
       etatFlamme = null;
+      desabonnerFlamme();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
       montrerEcran("accueil");
