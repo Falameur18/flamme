@@ -1097,6 +1097,10 @@
   $("chat-saisie").addEventListener("input", () => {
     majCompteurChat();
     ajusterHauteurSaisie();
+    // Dès que l'utilisateur retape, l'ancien message d'erreur disparaît.
+    if ($("msg-chat").textContent) {
+      viderMessage($("msg-chat"));
+    }
   });
 
   $("btn-ouvrir-chat").addEventListener("click", ouvrirChatPlein);
@@ -1177,6 +1181,7 @@
       reinitialiserMessages();
       $("chat-saisie").value = "";
       $("chat-saisie").style.height = "";
+      $("chat-saisie").style.overflowY = "";
       majCompteurChat();
       reinitialiserMascotte();
       $("pseudo-affiche").textContent = "";
