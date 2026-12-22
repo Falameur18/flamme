@@ -145,6 +145,30 @@
           <p id="msg-flammer" class="message" role="status" aria-live="polite"></p>
         </div>
 
+        <!-- Chat du groupe (Phase 5) -->
+        <div class="chat" id="bloc-chat">
+          <div class="chat-entete">
+            <span class="chat-emoji" aria-hidden="true">💬</span>
+            <p class="chat-titre">Chat du groupe</p>
+          </div>
+
+          <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Messages du groupe">
+            <p id="chat-vide" class="chat-vide">Lance la discussion ! 🔥</p>
+          </div>
+
+          <form id="form-chat" class="chat-form" novalidate>
+            <label for="chat-saisie" class="chat-label">Ton message</label>
+            <textarea id="chat-saisie" class="chat-saisie" name="message" rows="2" maxlength="500"
+                      placeholder="Écris un message..." autocapitalize="sentences"
+                      enterkeyhint="enter" required></textarea>
+            <div class="chat-pied">
+              <span id="chat-compteur" class="chat-compteur">0/500</span>
+              <button type="submit" id="btn-envoyer-message" class="btn btn-principal btn-chat">Envoyer</button>
+            </div>
+            <p id="msg-chat" class="message" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+
         <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
         <ul id="liste-membres" class="membres"></ul>
 

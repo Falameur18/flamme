@@ -46,6 +46,10 @@
   let animationMascotteEnCours = false;
   let minuteursMascotte = [];
   let minuteurFermetureMascotte = null;
+  let canalMessages = null;
+  let messagesGroupe = [];
+  let idsMessagesAffiches = new Set();
+  let premierChargementMessages = true;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
@@ -278,8 +282,10 @@
       return;
     }
     desabonnerFlamme();
+    desabonnerMessages();
     etatFlamme = null;
     etatMascotte = null;
+    reinitialiserMessages();
     try {
       const { data: membres, error: erreurMembres } = await supabase
         .from("group_members")
@@ -322,7 +328,9 @@
     afficherGroupe();
     if (groupeActuel) {
       abonnerFlamme(groupeActuel.id);
+      abonnerMessages(groupeActuel.id);
       await chargerEtatFlamme();
+      await chargerMessages();
     } else {
       etatFlamme = null;
       afficherEtatFlamme();
@@ -612,12 +620,14 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && utilisateurCourant && groupeActuel) {
       chargerEtatFlamme();
+      chargerMessages();
     }
   });
 
   setInterval(() => {
     if (utilisateurCourant && groupeActuel) {
       chargerEtatFlamme();
+      chargerMessages();
     }
   }, 45000);
 
@@ -771,6 +781,207 @@
   });
 
   // =====================================================================
+  // CHAT DE GROUPE (Phase 5)
+  // =====================================================================
+
+  const MAX_MESSAGE = 500;
+
+  // Écoute les nouveaux messages du groupe en temps réel (Supabase Realtime).
+  function abonnerMessages(groupId) {
+    desabonnerMessages();
+    if (!groupId) {
+      return;
+    }
+    canalMessages = supabase
+      .channel("messages-" + groupId)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: "group_id=eq." + groupId },
+        () => {
+          chargerMessages();
+        }
+      )
+      .subscribe();
+  }
+
+  function desabonnerMessages() {
+    if (canalMessages) {
+      supabase.removeChannel(canalMessages);
+      canalMessages = null;
+    }
+  }
+
+  // Date lisible : "22/12 à 14:35" (heure du téléphone / PC).
+  function formaterHeureMessage(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) {
+      return "";
+    }
+    const deux = (n) => String(n).padStart(2, "0");
+    return deux(date.getDate()) + "/" + deux(date.getMonth() + 1) + " à " +
+      deux(date.getHours()) + ":" + deux(date.getMinutes());
+  }
+
+  // Traduit les erreurs du chat en messages clairs.
+  function messageErreurChat(erreur) {
+    const texte = erreur && erreur.message ? erreur.message : "";
+    if (texte.indexOf("MESSAGE_VIDE") !== -1) return "Écris un message avant de l'envoyer.";
+    if (texte.indexOf("MESSAGE_TROP_LONG") !== -1) return "Message trop long : 500 caractères maximum.";
+    if (texte.indexOf("PAS_DE_GROUPE") !== -1) return "Tu dois d'abord rejoindre un groupe.";
+    if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
+    return "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.";
+  }
+
+  // Affiche l'état vide ("Lance la discussion !").
+  function afficherChatVide() {
+    const boite = $("chat-messages");
+    boite.innerHTML = "";
+    const vide = document.createElement("p");
+    vide.className = "chat-vide";
+    vide.textContent = "Lance la discussion ! 🔥";
+    boite.appendChild(vide);
+  }
+
+  // Remet le chat à zéro (déconnexion, changement de groupe).
+  function reinitialiserMessages() {
+    messagesGroupe = [];
+    idsMessagesAffiches = new Set();
+    premierChargementMessages = true;
+    viderMessage($("msg-chat"));
+    $("chat-compteur").textContent = "0/" + MAX_MESSAGE;
+    $("chat-compteur").classList.remove("limite");
+    afficherChatVide();
+  }
+
+  // Charge les 50 derniers messages du groupe auprès du serveur.
+  async function chargerMessages() {
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc("derniers_messages", { p_limite: 50 });
+      if (error) {
+        throw error;
+      }
+      messagesGroupe = Array.isArray(data) ? data : [];
+    } catch (erreur) {
+      // En cas de souci réseau, on garde les messages déjà affichés.
+      return;
+    }
+    // Au premier chargement on descend tout en bas ; ensuite seulement si on y est déjà.
+    afficherMessages(premierChargementMessages);
+  }
+
+  // Construit les bulles (texte simple : aucun code exécuté).
+  function afficherMessages(forceBas) {
+    const boite = $("chat-messages");
+    const etaitEnBas = boite.scrollHeight - boite.scrollTop - boite.clientHeight < 60;
+
+    if (messagesGroupe.length === 0) {
+      afficherChatVide();
+      idsMessagesAffiches = new Set();
+      premierChargementMessages = false;
+      return;
+    }
+
+    boite.innerHTML = "";
+    const nouveauxIds = new Set();
+
+    messagesGroupe.forEach((message) => {
+      const id = String(message.id);
+      const estMoi = utilisateurCourant && message.auteur_id === utilisateurCourant.id;
+      nouveauxIds.add(id);
+
+      const element = document.createElement("div");
+      element.className = "chat-message " + (estMoi ? "moi" : "autre");
+      if (!premierChargementMessages && !idsMessagesAffiches.has(id)) {
+        element.classList.add("nouveau");
+      }
+
+      if (!estMoi) {
+        const auteur = document.createElement("p");
+        auteur.className = "chat-auteur";
+        auteur.textContent = message.pseudo || "?";
+        element.appendChild(auteur);
+      }
+
+      const bulle = document.createElement("p");
+      bulle.className = "chat-bulle";
+      bulle.textContent = message.contenu;
+      element.appendChild(bulle);
+
+      const heure = document.createElement("span");
+      heure.className = "chat-heure";
+      heure.textContent = formaterHeureMessage(message.envoye_le);
+      element.appendChild(heure);
+
+      boite.appendChild(element);
+    });
+
+    idsMessagesAffiches = nouveauxIds;
+    premierChargementMessages = false;
+
+    if (forceBas || etaitEnBas) {
+      boite.scrollTop = boite.scrollHeight;
+    }
+  }
+
+  // Met à jour le compteur de caractères sous la zone de saisie.
+  function majCompteurChat() {
+    const longueur = [...$("chat-saisie").value].length;
+    $("chat-compteur").textContent = longueur + "/" + MAX_MESSAGE;
+    $("chat-compteur").classList.toggle("limite", longueur >= MAX_MESSAGE);
+  }
+
+  $("chat-saisie").addEventListener("input", majCompteurChat);
+
+  // --- Envoyer un message (bouton uniquement : Entrée fait un retour à la ligne) ---
+  $("form-chat").addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+
+    const message = $("msg-chat");
+    const bouton = $("btn-envoyer-message");
+    const champ = $("chat-saisie");
+    viderMessage(message);
+
+    const texte = champ.value.trim();
+    if (texte.length === 0) {
+      afficherMessage(message, "Écris un message avant de l'envoyer.", "erreur");
+      champ.focus();
+      return;
+    }
+    if ([...texte].length > MAX_MESSAGE) {
+      afficherMessage(message, "Message trop long : 500 caractères maximum.", "erreur");
+      champ.focus();
+      return;
+    }
+
+    activerBouton(bouton, false, "Envoi...");
+    try {
+      const { data, error } = await supabase.rpc("envoyer_message", { p_contenu: texte });
+      if (error) {
+        afficherMessage(message, messageErreurChat(error), "erreur");
+        return;
+      }
+      champ.value = "";
+      majCompteurChat();
+      // Ajoute le message tout de suite, sans attendre le temps réel.
+      if (data && !messagesGroupe.some((m) => String(m.id) === String(data.id))) {
+        messagesGroupe.push(data);
+      }
+      afficherMessages(true);
+      champ.focus();
+    } catch (erreur) {
+      afficherMessage(message, "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      activerBouton(bouton, true);
+    }
+  });
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -791,6 +1002,10 @@
       groupeActuel = null;
       etatFlamme = null;
       desabonnerFlamme();
+      desabonnerMessages();
+      reinitialiserMessages();
+      $("chat-saisie").value = "";
+      majCompteurChat();
       reinitialiserMascotte();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
