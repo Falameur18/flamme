@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Flamme 🔥</title>
   <meta name="description" content="Flamme : garde ta flamme vivante avec tes 4 potes.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔥</text></svg>">
@@ -145,29 +145,15 @@
           <p id="msg-flammer" class="message" role="status" aria-live="polite"></p>
         </div>
 
-        <!-- Chat du groupe (Phase 5) -->
-        <div class="chat" id="bloc-chat">
-          <div class="chat-entete">
-            <span class="chat-emoji" aria-hidden="true">💬</span>
-            <p class="chat-titre">Chat du groupe</p>
-          </div>
-
-          <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Messages du groupe">
-            <p id="chat-vide" class="chat-vide">Lance la discussion ! 🔥</p>
-          </div>
-
-          <form id="form-chat" class="chat-form" novalidate>
-            <label for="chat-saisie" class="chat-label">Ton message</label>
-            <textarea id="chat-saisie" class="chat-saisie" name="message" rows="2" maxlength="500"
-                      placeholder="Écris un message..." autocapitalize="sentences"
-                      enterkeyhint="enter" required></textarea>
-            <div class="chat-pied">
-              <span id="chat-compteur" class="chat-compteur">0/500</span>
-              <button type="submit" id="btn-envoyer-message" class="btn btn-principal btn-chat">Envoyer</button>
-            </div>
-            <p id="msg-chat" class="message" role="status" aria-live="polite"></p>
-          </form>
-        </div>
+        <!-- Accès au chat de groupe (plein écran) -->
+        <button id="btn-ouvrir-chat" class="chat-entree" type="button">
+          <span class="chat-entree-icone" aria-hidden="true">💬</span>
+          <span class="chat-entree-textes">
+            <span class="chat-entree-titre">Chat du groupe</span>
+            <span id="chat-apercu" class="chat-entree-apercu">Lance la discussion ! 🔥</span>
+          </span>
+          <span class="chat-entree-fleche" aria-hidden="true">›</span>
+        </button>
 
         <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
         <ul id="liste-membres" class="membres"></ul>
@@ -179,6 +165,46 @@
     </section>
 
   </main>
+
+  <!-- Chat du groupe : conversation plein écran (thème sombre aux couleurs de Flamme) -->
+  <div id="ecran-chat" class="chat-plein cache" role="dialog" aria-modal="true" aria-labelledby="chat-nom-groupe">
+    <div class="chat-panneau">
+      <header class="chat-entete-plein">
+        <button id="btn-fermer-chat" class="chat-retour" type="button" aria-label="Retour au groupe">←</button>
+        <span class="chat-avatar" aria-hidden="true">
+          <img id="chat-avatar-image" src="assets/mascotte/stade-1.webp" alt="" draggable="false">
+        </span>
+        <div class="chat-entete-textes">
+          <p id="chat-nom-groupe" class="chat-nom-groupe">Groupe</p>
+          <p id="chat-sous-titre" class="chat-sous-titre">4 membres</p>
+        </div>
+        <span id="chat-flamme-badge" class="chat-flamme-badge" title="Flamme du jour">🔥 <span id="chat-flamme-pct">0</span> %</span>
+      </header>
+
+      <div id="chat-messages" class="chat-messages chat-messages-plein" role="log" aria-live="polite" aria-label="Messages du groupe">
+        <p id="chat-vide" class="chat-vide">Lance la discussion ! 🔥</p>
+      </div>
+
+      <form id="form-chat" class="chat-form chat-form-plein" novalidate>
+        <p id="msg-chat" class="message" role="status" aria-live="polite"></p>
+        <div class="chat-barre">
+          <label for="chat-saisie" class="chat-label">Ton message</label>
+          <textarea id="chat-saisie" class="chat-saisie" name="message" rows="1" maxlength="500"
+                    placeholder="Message..." autocapitalize="sentences"
+                    enterkeyhint="enter" required></textarea>
+          <button type="submit" id="btn-envoyer-message" class="btn-envoyer-chat" aria-label="Envoyer le message" title="Envoyer">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M3.4 20.4 21.8 12 3.4 3.6l2.1 6.8 9.3 1.6-9.3 1.6-2.1 6.8z"/>
+            </svg>
+          </button>
+        </div>
+        <div class="chat-sous-barre">
+          <span id="chat-compteur" class="chat-compteur">0/500</span>
+          <span class="chat-aide">Entrée = nouvelle ligne</span>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Animation plein écran : nouveau stade de la mascotte -->
   <div id="overlay-mascotte" class="overlay-mascotte cache" role="dialog" aria-modal="true" aria-labelledby="overlay-nom">
