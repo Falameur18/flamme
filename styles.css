@@ -702,8 +702,8 @@ body.overlay-ouvert {
   padding: 20px;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 38%, rgba(255, 197, 61, 0.55), transparent 55%),
-    linear-gradient(160deg, rgba(59, 26, 143, 0.97), rgba(108, 60, 240, 0.97) 45%, rgba(255, 122, 26, 0.97));
+    radial-gradient(circle at 50% 38%, rgba(255, 197, 61, 0.45), transparent 55%),
+    linear-gradient(160deg, #3b1a8f, #6c3cf0 45%, #ff7a1a);
   animation: overlay-apparait 0.35s ease both;
 }
 
