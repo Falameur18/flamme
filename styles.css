@@ -91,6 +91,42 @@ h2 {
   line-height: 1.45;
 }
 
+/* En-tête de l'écran connecté : salut + bouton de déconnexion. */
+.entete-joueur {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  text-align: left;
+}
+
+.entete-joueur .logo {
+  flex: none;
+  margin: 0;
+  font-size: 36px;
+  animation: flotte 2.6s ease-in-out infinite;
+}
+
+.entete-joueur h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.btn.btn-deconnexion {
+  flex: none;
+  width: auto;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--violet-fonce);
+  background: #f1ecff;
+}
+
 .actions {
   display: flex;
   flex-direction: column;
@@ -446,6 +482,542 @@ form .btn {
 }
 
 /* ============================================================
+   CHAT DU GROUPE (Phase 5) : accès + conversation plein écran
+   ============================================================ */
+
+/* Carte/bouton d'accès au chat sur la page du groupe. */
+.chat-entree {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 2px solid rgba(150, 100, 255, 0.35);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 12% 20%, rgba(108, 60, 240, 0.35), transparent 55%),
+    linear-gradient(160deg, #1c0d36, #0d0619 75%);
+  color: #ffffff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.chat-entree:hover {
+  border-color: rgba(255, 160, 60, 0.55);
+}
+
+.chat-entree:active {
+  transform: scale(0.98);
+}
+
+.chat-entree:focus-visible {
+  outline: 3px solid var(--jaune);
+  outline-offset: 2px;
+}
+
+.chat-entree-icone {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7a3ff2, #ff7a1a);
+  font-size: 22px;
+  box-shadow: 0 4px 14px rgba(255, 122, 26, 0.35);
+}
+
+.chat-entree-textes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-entree-titre {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.chat-entree-apercu {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #b9a9e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-entree-fleche {
+  flex: none;
+  font-size: 28px;
+  line-height: 1;
+  color: #ffb066;
+}
+
+body.chat-ouvert {
+  overflow: hidden;
+}
+
+/* --- Écran de conversation plein écran (thème sombre Flamme) --- */
+.chat-plein {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  height: 100vh;
+  height: 100dvh;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(108, 60, 240, 0.3), transparent 46%),
+    radial-gradient(circle at 92% 100%, rgba(255, 122, 26, 0.16), transparent 46%),
+    #0b0616;
+  color: #ffffff;
+  animation: chat-plein-apparait 0.22s ease both;
+}
+
+.chat-panneau {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* En-tête : retour, avatar, nom du groupe, flamme du jour. */
+.chat-entete-plein {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  background: rgba(12, 6, 24, 0.86);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.chat-retour {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.chat-retour:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.chat-retour:active {
+  transform: scale(0.94);
+}
+
+.chat-retour:focus-visible {
+  outline: 3px solid var(--jaune);
+  outline-offset: 2px;
+}
+
+.chat-avatar {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #150b28;
+  border: 2px solid rgba(255, 160, 60, 0.55);
+  box-shadow: 0 0 14px rgba(255, 122, 26, 0.3);
+}
+
+.chat-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-entete-textes {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-nom-groupe {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-sous-titre {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b9a9e6;
+}
+
+.chat-flamme-badge {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 122, 26, 0.14);
+  border: 1px solid rgba(255, 122, 26, 0.38);
+  color: #ffc078;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.chat-flamme-badge.validee {
+  background: rgba(255, 160, 50, 0.24);
+  border-color: rgba(255, 190, 90, 0.75);
+  box-shadow: 0 0 14px rgba(255, 140, 30, 0.4);
+}
+
+/* --- Liste des messages --- */
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 12px 10px;
+  scroll-behavior: smooth;
+}
+
+.chat-vide {
+  margin: auto;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #b9a9e6;
+}
+
+/* Séparateur de jour : « Aujourd'hui », « Hier » ou la date. */
+.chat-jour {
+  align-self: center;
+  margin: 8px 0 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #c9bcf0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.chat-ligne {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.chat-ligne.moi {
+  justify-content: flex-end;
+}
+
+.chat-ligne.nouveau {
+  animation: chat-apparait 0.22s ease both;
+}
+
+.chat-avatar-msg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #160a2b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.chat-avatar-msg.vide {
+  visibility: hidden;
+}
+
+.chat-colonne {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 78%;
+  min-width: 0;
+}
+
+.chat-ligne.moi .chat-colonne {
+  align-items: flex-end;
+}
+
+.chat-auteur {
+  margin: 0 0 3px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.chat-bulle {
+  position: relative;
+  margin: 0;
+  padding: 9px 13px 19px;
+  border-radius: 18px 18px 18px 6px;
+  font-size: 15.5px;
+  line-height: 1.38;
+  min-width: 64px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.chat-ligne.autre .chat-bulle {
+  background: #231440;
+  border: 1px solid rgba(165, 130, 255, 0.2);
+  color: #f4eeff;
+}
+
+.chat-ligne.moi .chat-bulle {
+  background: linear-gradient(135deg, #7a3ff2, #ff7a1a);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-radius: 18px 18px 6px 18px;
+  box-shadow: 0 6px 18px rgba(255, 122, 26, 0.25);
+}
+
+.chat-texte {
+  display: block;
+  white-space: pre-wrap;   /* garde les retours à la ligne du message */
+  overflow-wrap: anywhere; /* les longs mots ne débordent pas */
+  text-align: left;
+}
+
+.chat-heure {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.72;
+}
+
+.chat-ligne.moi .chat-heure {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.chat-ligne.autre .chat-heure {
+  color: #a99bd0;
+}
+
+/* Ligne « suite » : même auteur juste après, on resserre. */
+.chat-ligne.suite {
+  margin-top: -3px;
+}
+
+/* --- Barre de saisie --- */
+.chat-form {
+  margin-top: 0;
+}
+
+/* Étiquette lue par les lecteurs d'écran mais invisible à l'œil. */
+.chat-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chat-form-plein {
+  flex: none;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(10, 5, 22, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.chat-form-plein .message {
+  margin: 6px 0;
+  padding: 9px 12px;
+}
+
+.chat-form-plein .message:empty {
+  display: none;
+}
+
+.chat-form-plein .message.erreur {
+  color: #ffb3c1;
+  background: rgba(217, 45, 75, 0.18);
+  border: 1px solid rgba(255, 100, 130, 0.35);
+}
+
+.chat-form-plein .message.succes {
+  color: #a7f3c9;
+  background: rgba(22, 145, 90, 0.2);
+  border: 1px solid rgba(60, 200, 140, 0.35);
+}
+
+.chat-barre {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 5px 5px 5px 16px;
+  border-radius: 24px;
+  background: #1d1033;
+  border: 1px solid rgba(165, 130, 255, 0.25);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chat-barre:focus-within {
+  border-color: rgba(255, 160, 60, 0.7);
+  box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.15);
+}
+
+.chat-saisie {
+  flex: 1;
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  max-height: 110px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 16px; /* 16px minimum pour éviter le zoom auto sur mobile */
+  line-height: 1.4;
+  resize: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(165, 130, 255, 0.45) transparent;
+}
+
+.chat-saisie::-webkit-scrollbar {
+  width: 4px;
+}
+
+.chat-saisie::-webkit-scrollbar-thumb {
+  background: rgba(165, 130, 255, 0.45);
+  border-radius: 4px;
+}
+
+.chat-saisie::-webkit-scrollbar-button {
+  display: none;
+}
+
+.chat-saisie::placeholder {
+  color: #8b7bb5;
+}
+
+.chat-saisie:focus {
+  outline: none;
+}
+
+.btn-envoyer-chat {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7a3ff2, #ff7a1a);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(255, 122, 26, 0.35);
+  transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-envoyer-chat svg {
+  transform: translateX(-1px);
+}
+
+.btn-envoyer-chat:hover {
+  box-shadow: 0 6px 18px rgba(255, 122, 26, 0.5);
+}
+
+.btn-envoyer-chat:active {
+  transform: scale(0.92);
+}
+
+.btn-envoyer-chat:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.btn-envoyer-chat:focus-visible {
+  outline: 3px solid var(--jaune);
+  outline-offset: 2px;
+}
+
+.chat-sous-barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+  padding: 0 8px;
+  min-height: 16px;
+}
+
+.chat-compteur {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8b7bb5;
+}
+
+.chat-compteur.limite {
+  color: #ff8fa3;
+}
+
+.chat-aide {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6e6095;
+}
+
+@keyframes chat-plein-apparait {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chat-apparait {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Sur grand écran : la conversation reste une colonne centrée. */
+@media (min-width: 560px) {
+  .chat-panneau {
+    border-left: 1px solid rgba(255, 255, 255, 0.06);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(13, 7, 26, 0.55);
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* ============================================================
    MASCOTTE (Phase 4) : 5 dragons illustrés qui évoluent
    ============================================================ */
 
@@ -567,6 +1139,376 @@ form .btn {
   font-weight: 600;
   line-height: 1.4;
   color: #cbb9e8;
+}
+
+/* ============================================================
+   PAGE DU GROUPE : TOUT SUR UN SEUL ÉCRAN (sans défilement)
+   ============================================================ */
+
+body.dans-groupe {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: clamp(6px, 1.4dvh, 12px) 10px;
+  padding-top: max(clamp(6px, 1.4dvh, 12px), env(safe-area-inset-top));
+  padding-bottom: max(clamp(6px, 1.4dvh, 12px), env(safe-area-inset-bottom));
+  overflow: hidden;
+  align-items: center;
+}
+
+body.dans-groupe .app {
+  height: 100%;
+}
+
+body.dans-groupe #ecran-connecte {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: clamp(8px, 1.6dvh, 16px) clamp(10px, 3vw, 16px);
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+/* --- En-tête compact : 🔥 Salut pseudo ! [Se déconnecter] --- */
+body.dans-groupe .entete-joueur {
+  flex: none;
+  gap: 6px;
+  margin: 0 0 1px;
+}
+
+body.dans-groupe .entete-joueur .logo {
+  font-size: 21px;
+  animation: none;
+}
+
+body.dans-groupe .entete-joueur h2 {
+  font-size: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.dans-groupe .btn.btn-deconnexion {
+  width: auto;
+  padding: 5px 9px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+body.dans-groupe #btn-deconnexion {
+  margin-top: 0;
+}
+
+body.dans-groupe .nom-groupe {
+  flex: none;
+  margin: 0 0 1px;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tout le contenu du groupe s'empile dans la hauteur restante. */
+body.dans-groupe #bloc-groupe {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(4px, 1.05dvh, 9px);
+}
+
+/* --- Mascotte : la scène prend tout l'espace libre --- */
+body.dans-groupe .mascotte-carte {
+  flex: 1 1 auto;
+  min-height: 84px;
+  max-height: 430px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px 5px;
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+body.dans-groupe .mascotte-scene {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  margin: 0;
+}
+
+body.dans-groupe .mascotte-image,
+body.dans-groupe .mascotte-image.stade-1,
+body.dans-groupe .mascotte-image.stade-2,
+body.dans-groupe .mascotte-image.stade-3,
+body.dans-groupe .mascotte-image.stade-4,
+body.dans-groupe .mascotte-image.stade-5 {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+}
+
+body.dans-groupe .mascotte-halo {
+  width: clamp(110px, 20dvh, 220px);
+  height: clamp(110px, 20dvh, 220px);
+}
+
+body.dans-groupe .mascotte-etincelle {
+  font-size: 14px;
+}
+
+body.dans-groupe .mascotte-etincelle.e1 {
+  left: calc(50% - 100px);
+  top: 12%;
+}
+
+body.dans-groupe .mascotte-etincelle.e2 {
+  right: calc(50% - 100px);
+  top: 36%;
+}
+
+body.dans-groupe .mascotte-etincelle.e3 {
+  left: calc(50% - 85px);
+  bottom: 6%;
+  font-size: 11px;
+}
+
+body.dans-groupe .mascotte-nom {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.15;
+}
+
+body.dans-groupe .mascotte-detail {
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+/* --- Code d'invitation : une seule ligne compacte --- */
+body.dans-groupe .boite-code {
+  flex: none;
+  flex-direction: row;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 6px 4px 10px;
+  border-width: 1.5px;
+  border-radius: 12px;
+}
+
+body.dans-groupe .boite-code-label {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 8.5px;
+  line-height: 1.2;
+  letter-spacing: 0.5px;
+  text-align: left;
+}
+
+body.dans-groupe .code {
+  flex: none;
+  padding-left: 3px;
+  font-size: 21px;
+  line-height: 1.1;
+  letter-spacing: 3px;
+}
+
+body.dans-groupe .btn-mini {
+  flex: none;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+/* --- Flamme du jour : carte compacte --- */
+body.dans-groupe .flamme-jour {
+  flex: none;
+  margin: 0;
+  padding: 6px 10px 8px;
+  border-width: 1.5px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+body.dans-groupe .flamme-entete {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+body.dans-groupe .flamme-emoji {
+  font-size: 22px;
+}
+
+body.dans-groupe .flamme-titres {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.dans-groupe .flamme-titre {
+  font-size: 10.5px;
+  letter-spacing: 0.7px;
+  white-space: nowrap;
+}
+
+body.dans-groupe .flamme-pct {
+  margin: 0;
+  font-size: 20px;
+}
+
+body.dans-groupe .jauge {
+  height: 10px;
+}
+
+body.dans-groupe .flamme-message {
+  min-height: 0;
+  margin: 4px 0 5px;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+body.dans-groupe .flamme-jour .btn {
+  padding: 8px 12px;
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+
+/* --- Accès au chat : bandeau compact --- */
+body.dans-groupe .chat-entree {
+  flex: none;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px;
+  border-width: 1.5px;
+  border-radius: 13px;
+}
+
+body.dans-groupe .chat-entree-icone {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+}
+
+body.dans-groupe .chat-entree-titre {
+  font-size: 12.5px;
+  line-height: 1.15;
+}
+
+body.dans-groupe .chat-entree-apercu {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+body.dans-groupe .chat-entree-fleche {
+  font-size: 22px;
+}
+
+/* --- Membres : grille 2 x 2 --- */
+body.dans-groupe .membres-titre {
+  flex: none;
+  margin: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--texte-doux);
+}
+
+body.dans-groupe .membres {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 6px;
+  margin: 0;
+}
+
+body.dans-groupe .membre {
+  height: 29px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  overflow: hidden;
+}
+
+body.dans-groupe .membre::before {
+  font-size: 12px;
+  line-height: 1;
+}
+
+body.dans-groupe .membre-place-libre {
+  font-size: 12px;
+}
+
+body.dans-groupe .membres .membre-pseudo {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.dans-groupe .membres .membre-statut {
+  flex: none;
+  font-size: 13px;
+}
+
+/* Les confirmations (code copié, erreur de flamme) s'affichent en pastille
+   flottante pour ne jamais décaler la page. */
+body.dans-groupe #msg-copier,
+body.dans-groupe #msg-flammer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  min-height: 0;
+  margin: 0;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  box-shadow: 0 8px 24px rgba(20, 8, 60, 0.28);
+}
+
+body.dans-groupe #msg-copier:empty,
+body.dans-groupe #msg-flammer:empty {
+  display: none;
+}
+
+/* Sécurité : si l'écran est vraiment trop bas (téléphone couché, mini-fenêtre),
+   on réautorise le défilement au lieu de couper du contenu. */
+@media (max-height: 440px) {
+  body.dans-groupe {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  body.dans-groupe #ecran-connecte {
+    overflow: visible;
+  }
+
+  body.dans-groupe .mascotte-carte {
+    min-height: 130px;
+  }
 }
 
 /* ============================================================
@@ -891,7 +1833,9 @@ body.overlay-ouvert {
   .overlay-mascotte.transition .overlay-image:not(.ancienne),
   .overlay-mascotte.transition .overlay-flash,
   .overlay-nom,
-  .overlay-etincelle {
+  .overlay-etincelle,
+  .chat-plein,
+  .chat-ligne {
     animation-duration: 0.01s !important;
     animation-iteration-count: 1 !important;
   }

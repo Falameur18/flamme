@@ -46,9 +46,16 @@
   let animationMascotteEnCours = false;
   let minuteursMascotte = [];
   let minuteurFermetureMascotte = null;
+  let canalMessages = null;
+  let messagesGroupe = [];
+  let idsMessagesAffiches = new Set();
+  let premierChargementMessages = true;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
+    if (nom !== "connecte") {
+      document.body.classList.remove("dans-groupe");
+    }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
     });
@@ -63,6 +70,21 @@
   function viderMessage(element) {
     element.textContent = "";
     element.className = "message";
+  }
+
+  // Affiche une confirmation qui s'efface toute seule au bout de quelques secondes.
+  // Sur la page compacte du groupe, ces messages sont des pastilles flottantes :
+  // ils ne doivent pas rester posés sur les membres.
+  const minuteriesToast = {};
+  function afficherToast(element, texte, type, duree) {
+    if (minuteriesToast[element.id]) {
+      clearTimeout(minuteriesToast[element.id]);
+    }
+    afficherMessage(element, texte, type);
+    minuteriesToast[element.id] = setTimeout(() => {
+      viderMessage(element);
+      delete minuteriesToast[element.id];
+    }, duree || 3000);
   }
 
   function emailDepuisPseudo(pseudo) {
@@ -278,8 +300,10 @@
       return;
     }
     desabonnerFlamme();
+    desabonnerMessages();
     etatFlamme = null;
     etatMascotte = null;
+    reinitialiserMessages();
     try {
       const { data: membres, error: erreurMembres } = await supabase
         .from("group_members")
@@ -322,7 +346,9 @@
     afficherGroupe();
     if (groupeActuel) {
       abonnerFlamme(groupeActuel.id);
+      abonnerMessages(groupeActuel.id);
       await chargerEtatFlamme();
+      await chargerMessages();
     } else {
       etatFlamme = null;
       afficherEtatFlamme();
@@ -335,20 +361,26 @@
     const blocAvec = $("bloc-groupe");
 
     if (!groupeActuel) {
+      document.body.classList.remove("dans-groupe");
+      fermerChatPlein(false);
       blocSans.classList.remove("cache");
       blocAvec.classList.add("cache");
       return;
     }
 
+    // La page du groupe tient sur un seul écran (aucun défilement).
+    document.body.classList.add("dans-groupe");
     blocSans.classList.add("cache");
     blocAvec.classList.remove("cache");
 
     $("groupe-nom-affiche").textContent = groupeActuel.nom;
+    $("groupe-nom-affiche").title = groupeActuel.nom;
     $("groupe-code-affiche").textContent = groupeActuel.code;
     $("groupe-nb").textContent = String(groupeActuel.membres.length);
     viderMessage($("msg-copier"));
 
     afficherMembres();
+    majEnteteChat();
   }
 
   // Affiche les 4 places : membres présents (avec leur statut du jour) puis places libres.
@@ -473,9 +505,9 @@
         throw new Error("presse-papiers indisponible");
       }
       await navigator.clipboard.writeText(groupeActuel.code);
-      afficherMessage(message, "Code copié !", "succes");
+      afficherToast(message, "Code copié !", "succes", 2500);
     } catch (erreur) {
-      afficherMessage(message, "Copie impossible ici : note le code à la main.", "erreur");
+      afficherToast(message, "Copie impossible ici : note le code à la main.", "erreur", 4500);
     }
   });
 
@@ -574,6 +606,7 @@
       bouton.disabled = !etatFlamme;
       bouton.textContent = "Flammer 🔥";
     }
+    majEnteteChat();
   }
 
   // --- Flammer ---
@@ -592,16 +625,16 @@
     try {
       const { data, error } = await supabase.rpc("flammer");
       if (error) {
-        afficherMessage(message, messageErreurFlamme(error), "erreur");
+        afficherToast(message, messageErreurFlamme(error), "erreur", 4500);
         await chargerEtatFlamme();
         return;
       }
       etatFlamme = data;
       afficherEtatFlamme();
       afficherMembres();
-      afficherMessage(message, "Bien joué, tu as flambé ! 🔥", "succes");
+      afficherToast(message, "Bien joué, tu as flambé ! 🔥", "succes", 3000);
     } catch (erreur) {
-      afficherMessage(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+      afficherToast(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur", 4500);
     } finally {
       afficherEtatFlamme();
     }
@@ -612,12 +645,14 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && utilisateurCourant && groupeActuel) {
       chargerEtatFlamme();
+      chargerMessages();
     }
   });
 
   setInterval(() => {
     if (utilisateurCourant && groupeActuel) {
       chargerEtatFlamme();
+      chargerMessages();
     }
   }, 45000);
 
@@ -672,6 +707,7 @@
 
     const final = m.stade === 5;
     $("bloc-mascotte").classList.toggle("final", final);
+    majEnteteChat();
 
     if (m.a_nouveau_stade && !animationMascotteEnCours) {
       ouvrirAnimationMascotte(m);
@@ -765,8 +801,379 @@
   });
 
   document.addEventListener("keydown", (evenement) => {
-    if (evenement.key === "Escape" && animationMascotteEnCours) {
+    if (evenement.key !== "Escape") {
+      return;
+    }
+    if (animationMascotteEnCours) {
       fermerAnimationMascotte();
+    } else if (!$("ecran-chat").classList.contains("cache")) {
+      fermerChatPlein();
+    }
+  });
+
+  // =====================================================================
+  // CHAT DE GROUPE (Phase 5)
+  // =====================================================================
+
+  const MAX_MESSAGE = 500;
+
+  // Écoute les nouveaux messages du groupe en temps réel (Supabase Realtime).
+  function abonnerMessages(groupId) {
+    desabonnerMessages();
+    if (!groupId) {
+      return;
+    }
+    canalMessages = supabase
+      .channel("messages-" + groupId)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: "group_id=eq." + groupId },
+        () => {
+          chargerMessages();
+        }
+      )
+      .subscribe();
+  }
+
+  function desabonnerMessages() {
+    if (canalMessages) {
+      supabase.removeChannel(canalMessages);
+      canalMessages = null;
+    }
+  }
+
+  // --- Petits utilitaires d'affichage ---
+  function deuxChiffres(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  // Heure courte dans les bulles : "14:35".
+  function formaterHeureCourte(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) {
+      return "";
+    }
+    return deuxChiffres(date.getHours()) + ":" + deuxChiffres(date.getMinutes());
+  }
+
+  // Séparateur de jour : "Aujourd'hui", "Hier" ou "22/12/2026".
+  function etiquetteJour(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) {
+      return "";
+    }
+    const maintenant = new Date();
+    const jourDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const jourMaintenant = new Date(
+      maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()
+    ).getTime();
+    const ecart = Math.round((jourMaintenant - jourDate) / 86400000);
+    if (ecart === 0) return "Aujourd'hui";
+    if (ecart === 1) return "Hier";
+    return deuxChiffres(date.getDate()) + "/" + deuxChiffres(date.getMonth() + 1) + "/" +
+      date.getFullYear();
+  }
+
+  // Couleur stable par pseudo (nom du pote + pastille de son avatar).
+  const COULEURS_PSEUDOS = ["#ffb347", "#7ee0ff", "#ff9ecb", "#b7f28a", "#d7b3ff", "#ffe066", "#ff9a7a"];
+
+  function couleurPseudo(pseudo) {
+    const texte = pseudo || "?";
+    let somme = 0;
+    for (let i = 0; i < texte.length; i++) {
+      somme = (somme * 31 + texte.charCodeAt(i)) % 9973;
+    }
+    return COULEURS_PSEUDOS[somme % COULEURS_PSEUDOS.length];
+  }
+
+  function initialePseudo(pseudo) {
+    const texte = (pseudo || "?").trim();
+    return texte ? texte.charAt(0).toUpperCase() : "?";
+  }
+
+  // Traduit les erreurs du chat en messages clairs.
+  function messageErreurChat(erreur) {
+    const texte = erreur && erreur.message ? erreur.message : "";
+    if (texte.indexOf("MESSAGE_VIDE") !== -1) return "Écris un message avant de l'envoyer.";
+    if (texte.indexOf("MESSAGE_TROP_LONG") !== -1) return "Message trop long : 500 caractères maximum.";
+    if (texte.indexOf("PAS_DE_GROUPE") !== -1) return "Tu dois d'abord rejoindre un groupe.";
+    if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
+    return "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.";
+  }
+
+  // En-tête du chat : nom du groupe, nombre de membres, avatar = mascotte, flamme du jour.
+  function majEnteteChat() {
+    if (!groupeActuel) {
+      return;
+    }
+    $("chat-nom-groupe").textContent = groupeActuel.nom;
+    const nb = groupeActuel.membres.length;
+    $("chat-sous-titre").textContent = nb + (nb > 1 ? " membres" : " membre");
+    const stade = etatMascotte && etatMascotte.stade ? etatMascotte.stade : 1;
+    $("chat-avatar-image").src = IMAGES_MASCOTTE[stade] || IMAGES_MASCOTTE[1];
+    const pct = etatFlamme && typeof etatFlamme.pourcentage === "number" ? etatFlamme.pourcentage : 0;
+    $("chat-flamme-pct").textContent = String(pct);
+    $("chat-flamme-badge").classList.toggle("validee", !!(etatFlamme && etatFlamme.validee));
+  }
+
+  // Aperçu du dernier message sur la carte d'accès au chat.
+  function majApercuChat() {
+    const apercu = $("chat-apercu");
+    if (!apercu) {
+      return;
+    }
+    if (messagesGroupe.length === 0) {
+      apercu.textContent = "Lance la discussion ! 🔥";
+      return;
+    }
+    const dernier = messagesGroupe[messagesGroupe.length - 1];
+    const extrait = String(dernier.contenu || "").replace(/\s+/g, " ").trim();
+    apercu.textContent = (dernier.pseudo || "?") + " : " + extrait;
+  }
+
+  // Affiche l'état vide ("Lance la discussion !").
+  function afficherChatVide() {
+    const boite = $("chat-messages");
+    boite.innerHTML = "";
+    const vide = document.createElement("p");
+    vide.className = "chat-vide";
+    vide.textContent = "Lance la discussion ! 🔥";
+    boite.appendChild(vide);
+    majApercuChat();
+  }
+
+  // Ouvre / ferme la conversation plein écran.
+  function ouvrirChatPlein() {
+    if (!groupeActuel) {
+      return;
+    }
+    majEnteteChat();
+    $("ecran-chat").classList.remove("cache");
+    document.body.classList.add("chat-ouvert");
+    afficherMessages(true);
+    ajusterHauteurSaisie();
+  }
+
+  function fermerChatPlein(rendreFocus) {
+    const ecran = $("ecran-chat");
+    if (!ecran || ecran.classList.contains("cache")) {
+      return;
+    }
+    ecran.classList.add("cache");
+    document.body.classList.remove("chat-ouvert");
+    viderMessage($("msg-chat"));
+    if (rendreFocus !== false) {
+      $("btn-ouvrir-chat").focus();
+    }
+  }
+
+  // Remet le chat à zéro (déconnexion, changement de groupe).
+  function reinitialiserMessages() {
+    messagesGroupe = [];
+    idsMessagesAffiches = new Set();
+    premierChargementMessages = true;
+    viderMessage($("msg-chat"));
+    $("chat-compteur").textContent = "0/" + MAX_MESSAGE;
+    $("chat-compteur").classList.remove("limite");
+    afficherChatVide();
+  }
+
+  // Charge les 50 derniers messages du groupe auprès du serveur.
+  async function chargerMessages() {
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc("derniers_messages", { p_limite: 50 });
+      if (error) {
+        throw error;
+      }
+      messagesGroupe = Array.isArray(data) ? data : [];
+    } catch (erreur) {
+      // En cas de souci réseau, on garde les messages déjà affichés.
+      return;
+    }
+    // Au premier chargement on descend tout en bas ; ensuite seulement si on y est déjà.
+    afficherMessages(premierChargementMessages);
+  }
+
+  // Construit les bulles (texte simple : aucun code exécuté).
+  function afficherMessages(forceBas) {
+    const boite = $("chat-messages");
+    const etaitEnBas = boite.scrollHeight - boite.scrollTop - boite.clientHeight < 60;
+
+    if (messagesGroupe.length === 0) {
+      afficherChatVide();
+      idsMessagesAffiches = new Set();
+      premierChargementMessages = false;
+      return;
+    }
+
+    boite.innerHTML = "";
+    const nouveauxIds = new Set();
+    let precedent = null;
+    let dernierJour = "";
+
+    messagesGroupe.forEach((message) => {
+      const id = String(message.id);
+      const estMoi = utilisateurCourant && message.auteur_id === utilisateurCourant.id;
+      nouveauxIds.add(id);
+
+      // Nouveau jour -> séparateur centré ("Aujourd'hui", "Hier" ou la date).
+      const jour = etiquetteJour(message.envoye_le);
+      if (jour !== dernierJour) {
+        const separateur = document.createElement("p");
+        separateur.className = "chat-jour";
+        separateur.textContent = jour;
+        boite.appendChild(separateur);
+        dernierJour = jour;
+        precedent = null;
+      }
+
+      // Même auteur juste après (moins de 5 min) : on masque avatar et pseudo.
+      const dateMessage = new Date(message.envoye_le).getTime();
+      const datePrecedente = precedent ? new Date(precedent.envoye_le).getTime() : NaN;
+      const suite = !!precedent &&
+        precedent.auteur_id === message.auteur_id &&
+        !isNaN(dateMessage) && !isNaN(datePrecedente) &&
+        Math.abs(dateMessage - datePrecedente) < 5 * 60000;
+
+      const ligne = document.createElement("div");
+      ligne.className = "chat-ligne " + (estMoi ? "moi" : "autre") + (suite ? " suite" : "");
+      if (!premierChargementMessages && !idsMessagesAffiches.has(id)) {
+        ligne.classList.add("nouveau");
+      }
+
+      if (!estMoi) {
+        const avatar = document.createElement("span");
+        avatar.className = "chat-avatar-msg" + (suite ? " vide" : "");
+        avatar.setAttribute("aria-hidden", "true");
+        if (!suite) {
+          avatar.textContent = initialePseudo(message.pseudo);
+          avatar.style.background = couleurPseudo(message.pseudo);
+        }
+        ligne.appendChild(avatar);
+      }
+
+      const colonne = document.createElement("div");
+      colonne.className = "chat-colonne";
+
+      if (!estMoi && !suite) {
+        const auteur = document.createElement("p");
+        auteur.className = "chat-auteur";
+        auteur.textContent = message.pseudo || "?";
+        auteur.style.color = couleurPseudo(message.pseudo);
+        colonne.appendChild(auteur);
+      }
+
+      const bulle = document.createElement("p");
+      bulle.className = "chat-bulle";
+
+      const texte = document.createElement("span");
+      texte.className = "chat-texte";
+      texte.textContent = message.contenu;
+      bulle.appendChild(texte);
+
+      const heure = document.createElement("span");
+      heure.className = "chat-heure";
+      heure.textContent = formaterHeureCourte(message.envoye_le);
+      bulle.appendChild(heure);
+
+      colonne.appendChild(bulle);
+      ligne.appendChild(colonne);
+      boite.appendChild(ligne);
+      precedent = message;
+    });
+
+    idsMessagesAffiches = nouveauxIds;
+    premierChargementMessages = false;
+    majApercuChat();
+
+    if (forceBas || etaitEnBas) {
+      // Tout en bas d'un coup à l'ouverture / après envoi, en douceur pour un message reçu.
+      boite.scrollTo({ top: boite.scrollHeight, behavior: forceBas ? "instant" : "smooth" });
+    }
+  }
+
+  // La zone de saisie grandit avec le message (jusqu'à 110 px).
+  function ajusterHauteurSaisie() {
+    const champ = $("chat-saisie");
+    if ($("ecran-chat").classList.contains("cache")) {
+      return;
+    }
+    champ.style.height = "auto";
+    const hauteurContenu = champ.scrollHeight || 38;
+    const hauteurMax = 110;
+    champ.style.height = Math.min(hauteurContenu, hauteurMax) + "px";
+    // La barre de défilement n'apparaît que si le texte dépasse la hauteur max.
+    champ.style.overflowY = hauteurContenu > hauteurMax ? "auto" : "hidden";
+  }
+
+  // Met à jour le compteur de caractères sous la zone de saisie.
+  function majCompteurChat() {
+    const longueur = [...$("chat-saisie").value].length;
+    $("chat-compteur").textContent = longueur + "/" + MAX_MESSAGE;
+    $("chat-compteur").classList.toggle("limite", longueur >= MAX_MESSAGE);
+  }
+
+  $("chat-saisie").addEventListener("input", () => {
+    majCompteurChat();
+    ajusterHauteurSaisie();
+    // Dès que l'utilisateur retape, l'ancien message d'erreur disparaît.
+    if ($("msg-chat").textContent) {
+      viderMessage($("msg-chat"));
+    }
+  });
+
+  $("btn-ouvrir-chat").addEventListener("click", ouvrirChatPlein);
+  $("btn-fermer-chat").addEventListener("click", fermerChatPlein);
+
+  // --- Envoyer un message (bouton uniquement : Entrée fait un retour à la ligne) ---
+  $("form-chat").addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
+
+    const message = $("msg-chat");
+    const bouton = $("btn-envoyer-message");
+    const champ = $("chat-saisie");
+    viderMessage(message);
+
+    const texte = champ.value.trim();
+    if (texte.length === 0) {
+      afficherMessage(message, "Écris un message avant de l'envoyer.", "erreur");
+      champ.focus();
+      return;
+    }
+    if ([...texte].length > MAX_MESSAGE) {
+      afficherMessage(message, "Message trop long : 500 caractères maximum.", "erreur");
+      champ.focus();
+      return;
+    }
+
+    bouton.disabled = true;
+    bouton.setAttribute("aria-busy", "true");
+    try {
+      const { data, error } = await supabase.rpc("envoyer_message", { p_contenu: texte });
+      if (error) {
+        afficherMessage(message, messageErreurChat(error), "erreur");
+        return;
+      }
+      champ.value = "";
+      majCompteurChat();
+      ajusterHauteurSaisie();
+      // Ajoute le message tout de suite, sans attendre le temps réel.
+      if (data && !messagesGroupe.some((m) => String(m.id) === String(data.id))) {
+        messagesGroupe.push(data);
+      }
+      afficherMessages(true);
+      champ.focus();
+    } catch (erreur) {
+      afficherMessage(message, "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      bouton.disabled = false;
+      bouton.removeAttribute("aria-busy");
     }
   });
 
@@ -791,6 +1198,13 @@
       groupeActuel = null;
       etatFlamme = null;
       desabonnerFlamme();
+      desabonnerMessages();
+      fermerChatPlein(false);
+      reinitialiserMessages();
+      $("chat-saisie").value = "";
+      $("chat-saisie").style.height = "";
+      $("chat-saisie").style.overflowY = "";
+      majCompteurChat();
       reinitialiserMascotte();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
