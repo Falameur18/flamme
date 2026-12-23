@@ -11,20 +11,10 @@
 <body class="chargement">
   <main class="app">
 
-    <!-- Écran 1 : accueil -->
-    <section id="ecran-accueil" class="ecran carte">
-      <div class="logo" aria-hidden="true">🔥</div>
-      <h1>Flamme</h1>
-      <p class="tagline">Garde ta flamme vivante avec tes 4 potes.</p>
-      <div class="actions">
-        <button id="btn-voir-inscription" class="btn btn-principal" type="button">Créer un compte</button>
-        <button id="btn-voir-connexion" class="btn btn-secondaire" type="button">Se connecter</button>
-      </div>
-    </section>
-
-    <!-- Écran 2 : inscription -->
+    <!-- Écran 1 : inscription -->
     <section id="ecran-inscription" class="ecran carte cache">
-      <button class="btn-retour" data-retour="accueil" type="button" aria-label="Retour à l'accueil">←</button>
+      <button class="btn-retour" data-retour="connexion" type="button" aria-label="Retour à la connexion">←</button>
+      <p class="marque-ecran" aria-hidden="true"><span class="logo">🔥</span> Flamme</p>
       <h2>Créer un compte</h2>
       <form id="form-inscription" novalidate>
         <label for="inscription-pseudo">Pseudo</label>
@@ -47,9 +37,9 @@
       </p>
     </section>
 
-    <!-- Écran 3 : connexion -->
-    <section id="ecran-connexion" class="ecran carte cache">
-      <button class="btn-retour" data-retour="accueil" type="button" aria-label="Retour à l'accueil">←</button>
+    <!-- Écran 2 : connexion (écran d'entrée de l'app) -->
+    <section id="ecran-connexion" class="ecran carte">
+      <p class="marque-ecran" aria-hidden="true"><span class="logo">🔥</span> Flamme</p>
       <h2>Se connecter</h2>
       <form id="form-connexion" novalidate>
         <label for="connexion-pseudo">Pseudo</label>
@@ -68,16 +58,32 @@
       </p>
     </section>
 
-    <!-- Écran 4 : connecté -->
+    <!-- Écran 3 : connecté (4 onglets : Messages, Amis, Flamme, Profil) -->
     <section id="ecran-connecte" class="ecran carte cache">
       <header class="entete-joueur">
         <span class="logo" aria-hidden="true">🔥</span>
         <h2>Salut <span id="pseudo-affiche"></span> !</h2>
-        <button id="btn-deconnexion" class="btn btn-deconnexion" type="button">Se déconnecter</button>
       </header>
 
-      <!-- Pas encore de groupe -->
-      <div id="bloc-sans-groupe">
+      <div class="panneaux">
+        <!-- Onglet Messages -->
+        <section id="onglet-messages" class="panneau panneau-bientot cache" aria-label="Messages">
+          <span class="bientot-icone" aria-hidden="true">💬</span>
+          <h3>Messages</h3>
+          <p class="bientot-texte">Bientôt : tes discussions privées et le chat de tes groupes, ici.</p>
+        </section>
+
+        <!-- Onglet Amis -->
+        <section id="onglet-amis" class="panneau panneau-bientot cache" aria-label="Amis">
+          <span class="bientot-icone" aria-hidden="true">👥</span>
+          <h3>Amis</h3>
+          <p class="bientot-texte">Bientôt : retrouve tes potes, tes demandes d'amis et leurs stories.</p>
+        </section>
+
+        <!-- Onglet Flamme -->
+        <section id="onglet-flamme" class="panneau cache" aria-label="Flamme">
+          <!-- Pas encore de groupe -->
+          <div id="bloc-sans-groupe">
         <p class="tagline">Crée ton groupe de 4, ou rejoins celui d'un pote avec son code d'invitation.</p>
 
         <form id="form-creer-groupe" novalidate>
@@ -161,6 +167,36 @@
         <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
         <ul id="liste-membres" class="membres"></ul>
       </div>
+        </section>
+
+        <!-- Onglet Profil -->
+        <section id="onglet-profil" class="panneau panneau-bientot cache" aria-label="Profil">
+          <span class="bientot-icone" aria-hidden="true">👤</span>
+          <h3>Profil</h3>
+          <p class="bientot-texte">Bientôt : ton avatar, ta bio et tes statistiques.</p>
+          <button id="btn-deconnexion" class="btn btn-deconnexion" type="button">Se déconnecter</button>
+        </section>
+      </div>
+
+      <!-- Barre des 4 onglets principaux -->
+      <nav class="barre-onglets" aria-label="Onglets principaux">
+        <button class="onglet" data-onglet="messages" type="button">
+          <span class="onglet-icone" aria-hidden="true">💬</span>
+          <span class="onglet-nom">Messages</span>
+        </button>
+        <button class="onglet" data-onglet="amis" type="button">
+          <span class="onglet-icone" aria-hidden="true">👥</span>
+          <span class="onglet-nom">Amis</span>
+        </button>
+        <button class="onglet" data-onglet="flamme" type="button">
+          <span class="onglet-icone" aria-hidden="true">🔥</span>
+          <span class="onglet-nom">Flamme</span>
+        </button>
+        <button class="onglet" data-onglet="profil" type="button">
+          <span class="onglet-icone" aria-hidden="true">👤</span>
+          <span class="onglet-nom">Profil</span>
+        </button>
+      </nav>
     </section>
 
   </main>
