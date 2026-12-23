@@ -32,8 +32,27 @@
 | 2 | Groupes de 4 (créer, code d'invitation, rejoindre, membres) | ✅ fusionnée (PR #3), en ligne |
 | 3 | Flamme quotidienne (1×/jour, +25 %, 100 % = validée) | ✅ fusionnée (PR #4), en ligne |
 | 4 | Mascotte (stades selon les jours de flamme validés) | ✅ fusionnée (PR #5), en ligne |
-| 5 | Chat de groupe (temps réel) | à faire |
-| 6 | Finitions (mobile, erreurs, RLS, test à 2-3) | à faire |
+| 5 | Chat de groupe (temps réel) | ✅ fusionnée (PR #7), en ligne — conversation plein écran sombre + page du groupe compacte sans défilement |
+| 6 | Finitions (mobile, erreurs, RLS, test à 2-3) | remplacée par la version bêta ci-dessous |
+
+### Nouveau cap : version bêta « réseau social privé » (validé le 23/12/2026)
+Le cahier des charges `Cahier_des_charges_Flamme` v1.0 remplace le PRD V1. Version **bêta** validée
+(≈ 30 à 35 séances d'1 h) : 4 onglets (Messages, Amis, Flamme, Profil), profil, amis, bloquer/signaler,
+stories texte + photo (24 h), messages privés + Groupe Flamme en texte (expiration 24 h), notifications
+internes simples. Hors bêta (V2, voir `BACKLOG.md`) : vocaux, vidéos, stickers, récompenses, push, appels…
+Détail dans `App/docs/PRD.md` (sections 5 à 10).
+
+| # | Étape bêta | Statut | Séances (1 h) |
+|---|---|---|---|
+| 0 | Décisions & papiers (PRD bêta, backlog, avancement) | ✅ fait (23/12/2026) | 1 |
+| 1 | Squelette 4 onglets (barre du bas, dernier onglet mémorisé, Flamme = existant, 3 écrans « bientôt ») | à faire | 3 |
+| 2 | Profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base) | à faire | 4 |
+| 3 | Amis (recherche, demandes, liste, suggestions, retirer) | à faire | 5 |
+| 4 | Bloquer & signaler | à faire | 3 |
+| 5 | Stories texte + photo (privées amis, 24 h, vues, réponse privée, nettoyage) | à faire | 5 |
+| 6 | Messagerie texte (privés + Groupe Flamme, non-lus, expiration 24 h réelle) | à faire | 7 |
+| 7 | Finitions Flamme + notifications internes (états membres, groupe incomplet, niveau, pastilles, rappel) | à faire | 3 |
+| 8 | Tests & mise en ligne bêta | à faire | 3 |
 
 ### Journal
 - 21/12/2026 : Phase 1 commencée (branche `phase-1-comptes`). Photo de profil ajoutée au backlog (hors V1).
@@ -41,3 +60,5 @@
 - 21/12/2026 : Phase 2 fusionnée (PR #3). Phase 3 commencée (branche `phase-3-flamme`) : table `flames`, fonctions `flammer()` et `etat_flamme_du_jour()`, jauge et bouton dans l'app.
 - 22/12/2026 : Phase 3 fusionnée (PR #4) : temps réel des flammes (Realtime) et libellé « Déjà flammé aujourd'hui ». Phase 4 commencée (branche `phase-4-mascotte`) : mascotte à 5 stades (Œuf, Bébé dragon, Jeune dragon, Dragon vétéran, Dragon légendaire) avec illustrations dédiées fondues dans la carte et l'écran (sans cadre photo), animations CSS (flottement, halo, étincelles), animation plein écran à chaque nouveau stade (rejouée à la connexion si ratée) et ambiance bleue au stade légendaire.
 - 22/12/2026 : Phase 4 fusionnée (PR #5) et en ligne : mascotte à 5 dragons illustrés (Œuf, Bébé dragon, Jeune dragon, Dragon vétéran, Dragon légendaire) fondus dans la carte et l'écran, animation plein écran à chaque nouveau stade, tableau de suivi `mascot_seen` remis à zéro pour tous les comptes.
+- 22–23/12/2026 : Phase 5 (chat de groupe temps réel) développée sur `phase-5-chat` : conversation plein écran sombre aux couleurs Flamme, saisie avec Entrée = nouvelle ligne, temps réel, puis page du groupe compacte tenant sur un seul écran sans défilement.
+- 23/12/2026 : Phase 5 fusionnée (PR #7, commit `8d2f07c`) et en ligne (chat + page compacte). Cahier des charges « Flamme » v1.0 reçu et lu ; **version bêta validée** : le cahier des charges remplace le PRD V1 (PRD réécrit, backlog mis à jour). Étape 0 terminée. Prochaine étape : 1 – squelette à 4 onglets.
