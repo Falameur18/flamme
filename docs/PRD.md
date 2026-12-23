@@ -1,45 +1,180 @@
-# PRD – Flamme (nom provisoire)
+# PRD – Flamme, version bêta (réseau social privé)
 
-## Objectif
-Une app web où des groupes de 4 amis entretiennent une flamme quotidienne : chaque membre « flamme » une fois par jour pour faire évoluer une mascotte commune, et à 100 % la flamme du jour est validée.
+> **Remplace** le PRD V1 du 21/12/2026.
+> **Source** : cahier des charges `Cahier_des_charges_Flamme` v1.0 du 23/12/2026, validé le 23/12/2026,
+> recentré sur une **version bêta** réaliste (budget 0 €, 1 h/jour, un seul développeur débutant accompagné).
 
-## Utilisateurs finaux
-- **Moi et mes potes (lycée) — ~50 utilisateurs la 1re année.** Problème : garder une habitude quotidienne de discussion fun en petit groupe. L'app fait gagner un rituel de groupe et une mascotte commune à faire évoluer.
-- **Grand public (plus tard, V2+).** Même besoin, à plus grande échelle.
+## 1. Objectif
 
-## Fonctionnalités V1 (5 maximum)
-1. **Comptes** — inscription / connexion avec pseudo et mot de passe.
-2. **Groupes de 4** — créer un groupe (4 places maximum) ou rejoindre avec un code d'invitation.
-3. **Flamme quotidienne** — chaque membre peut « flammer » une fois par jour : +25 %. À 100 %, la flamme du jour est validée pour le groupe.
-4. **Mascotte** — évolue par stades simples selon les jours de flamme validés.
-5. **Chat de groupe** — messages dans le groupe, en temps réel.
+Flamme est un **réseau social privé** pour potes :
+des amis, des **stories** qui disparaissent en 24 h, des **messages privés éphémères** (24 h),
+et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun en validant leur flamme chaque jour.
 
-## Hors cadre (volontairement repoussé en V2)
-- Chat individuel (DM) — coûteux (notifications, blocage/signalement) et contourne le rituel de groupe.
-- Groupes de plus de 4 — à tester plus tard avec des pourcentages proportionnels.
-- Stories.
-- Demandes d'amis — remplacées en V1 par le code d'invitation.
-- Notifications push.
-- Mascotte animée / 3D.
-- Monétisation (petits systèmes payants).
+## 2. Utilisateurs
 
-## V2 (après la mise en ligne)
-- Chat individuel.
-- Taille de groupe ajustable (5-6) avec pourcentages proportionnels.
-- Stories.
-- Notifications push.
-- Monétisation (petits systèmes payants).
+- **Moi et mes potes (lycée)** — ~50 utilisateurs la 1re année. Public en grande partie **mineur** :
+  tout est privé par défaut, aucun contenu public.
+- **Grand public** : plus tard (V2+).
 
-## Niveau d'ambition
-- **Usage :** ~50 utilisateurs la 1re année, quelques groupes actifs au lycée.
-- **Perte de données : grave** — les données sont stockées côté serveur, pas seulement dans le navigateur.
+## 3. Principes non négociables
 
-## Stack
-- **Front :** HTML / CSS / JavaScript simple, sans framework (SDK Supabase JS via CDN). Zéro installation, zéro build. Alternative : React (plus puissant, mais nécessite Node et une étape de build).
-- **Back / données :** Supabase (comptes, base de données Postgres, temps réel pour le chat). Nécessaire car comptes + données partagées + perte de données grave. Alternative : Firebase. Offre gratuite : 50 000 utilisateurs actifs/mois, 500 Mo.
-- **Hébergement :** Netlify (gratuit). Alternative : Vercel ou Cloudflare Pages.
-- **Coût mensuel total : 0 €.** À noter : un projet Supabase gratuit peut être mis en pause après une longue inactivité — sans risque avec des utilisateurs quotidiens.
+- **Pas d'écran Accueil séparé** : après connexion, on arrive directement dans les 4 onglets.
+- **Pas de fil d'actualité** : aucun scroll infini de publications ou de vidéos publiques.
+- **Stories privées** : visibles uniquement par les amis acceptés de leur auteur. Aucun mode public.
+- **Éphémère** : les messages et les stories expirent **24 h** après leur envoi / publication,
+  et sont **réellement supprimés** pour tout le monde (pas seulement cachés à l'écran).
+- **Groupes Flamme** : 4 membres exactement.
+- **Dragon évolutif** : la progression est liée à la validation quotidienne de la flamme par les membres du groupe.
+- **Sécurité côté serveur** : chaque règle (amis, membres, blocage) est vérifiée par le serveur (Supabase),
+  jamais seulement dans le navigateur.
+- **Aucun chiffre fictif** : le profil et les écrans n'affichent que des données réelles du compte connecté.
 
-## Design
-- **Style :** fun, coloré, chaleureux ; mascotte mignonne style cartoon ; mobile-first (Android) puis PC.
-- **Références :** Snapchat (flammes, stories), Duolingo (mascotte, série). Aucune image dans `Ressources/` pour l'instant.
+## 4. Navigation : 4 onglets (barre en bas)
+
+| Onglet | Contenu |
+|---|---|
+| **Messages** | Liste des conversations : privées à deux + Groupe Flamme (avatar, nom, aperçu, heure, non-lus). Vues « Discussions » et « Groupes ». |
+| **Amis** | Demandes d'amis, suggestions, liste des amis, ruban de **stories** des amis en haut. |
+| **Flamme** | Cœur gamifié : Mon dragon, Groupe Flamme (4 membres, 25 % chacun, jauge), chat du groupe, bouton **« Valider ma flamme »**, rappel s'il reste à valider. |
+| **Profil** | Avatar, pseudo, nom affiché, bio, statistiques réelles, carte du dragon, stories actives, accès aux réglages (confidentialité, blocage, déconnexion). |
+
+- L'écran de **connexion / inscription** reste avant les onglets (comme aujourd'hui).
+- Une fois connecté, l'app s'ouvre sur le **dernier onglet utilisé** (sinon **Messages**).
+- Les **stories** n'ont pas d'onglet à elles : elles sont dans **Amis** (ruban) et dans **Profil**.
+
+## 5. Périmètre de la version bêta (validé le 23/12/2026)
+
+| # | Fonctionnalité | Bêta |
+|---|---|---|
+| 1 | Comptes (inscription, connexion, déconnexion) | Déjà fait — conservé |
+| 2 | Groupes Flamme de 4 + code d'invitation | Déjà fait — conservé, déplacé dans l'onglet Flamme |
+| 3 | Flamme quotidienne (+25 % par membre, 1×/jour, 100 % = validée) | Déjà fait — bouton renommé « Valider ma flamme » |
+| 4 | Dragon à 5 stades + animation d'évolution | Déjà fait — conservé |
+| 5 | Chat du Groupe Flamme (temps réel) | Déjà fait — migré dans la messagerie, avec expiration 24 h |
+| 6 | Navigation 4 onglets | **Bêta** |
+| 7 | Profil : avatar, nom affiché, bio, statistiques réelles, confidentialité de base | **Bêta** |
+| 8 | Amis : recherche, demandes, accepter / refuser / annuler, liste, suggestions (amis en commun), retirer | **Bêta** |
+| 9 | Bloquer / signaler | **Bêta** |
+| 10 | Stories : texte + photo, amis seulement, 24 h, vues, suppression par l'auteur, réponse privée | **Bêta** (sans vidéo) |
+| 11 | Messages privés à deux : texte + emoji | **Bêta** (sans vocal, sticker, photo, vidéo) |
+| 12 | Expiration 24 h des messages (privés + Groupe Flamme) | **Bêta** |
+| 13 | Notifications internes simples (pastilles, rappel de flamme dans l'app) | **Bêta** |
+| 14 | Ajustements onglet Flamme : états des membres, groupe incomplet, niveau simple | **Bêta** |
+
+**Hors bêta — repoussé en V2 (voir `BACKLOG.md`)** : vocaux, vidéos, stickers, photos et vidéos dans les
+messages, récompenses et badges, classement, appels audio / vidéo, notifications push, présence en ligne,
+accusés de lecture, thèmes, tags de profil étendus, récupération de compte.
+
+**Maquettes du cahier des charges** : on suit le **texte** (4 onglets). Les maquettes servent d'inspiration
+pour le style ; on ignore ce qu'elles montrent en plus du texte (appels, classement, onglet Publications,
+5e onglet Stories) et leurs chiffres inventés.
+
+## 6. Règles détaillées
+
+### Profil
+- Pseudo unique (3 à 20 caractères), nom affiché et bio facultatifs, avatar (image).
+- **Avatar** : image compressée dans le navigateur (carré 256 × 256, ~100 Ko max).
+- **Statistiques réelles** : nombre d'amis, jours de flamme validés, groupe actuel.
+- **Confidentialité** :
+  - tout utilisateur connecté peut chercher un pseudo et voir **pseudo + avatar** pour envoyer une demande ;
+  - **bio, statistiques, dragon et stories actives** : visibles par « tout le monde » ou « mes amis seulement »
+    (réglage ; **par défaut : mes amis seulement**).
+
+### Amis
+- Demande d'ami : envoyée → en attente ; le destinataire **accepte** ou **refuse** ; l'expéditeur peut **annuler**.
+- Amitié symétrique ; on peut **retirer un ami**.
+- **Suggestions** : amis en commun (au moins 1), sans données extérieures.
+- **Bloquer** : plus de demande, plus de message, plus de story visible, profil inaccessible ;
+  la personne bloquée ne voit plus rien de toi non plus. Déblocage possible.
+- **Signaler** : enregistre un signalement (personne signalée + motif) ; consultable dans Supabase pour l'instant.
+
+### Stories
+- Formats bêta : **texte** (300 caractères max) et **photo** (max 3 Mo, compressée à 1080 px de large avant envoi).
+- **Durée** : 24 h après publication (`expire_at = créé + 24 h`), puis suppression de l'entrée **et** du fichier.
+- **Visibilité** : amis acceptés uniquement, jamais publique. Un non-ami ne peut rien voir (vérifié côté serveur).
+- **Vues** : enregistrée une fois par spectateur ; compteur et liste des vues visibles **uniquement par l'auteur**.
+- L'auteur peut **supprimer** sa story avant l'expiration.
+- **Répondre / réagir** à une story = envoyer un message privé à l'auteur (avec la mention « Réponse à ta story »).
+- Suppression automatique des stories expirées (entrées + fichiers).
+
+### Messages (privés et Groupe Flamme)
+- Types bêta : **texte** (1 à 500 caractères, retours à la ligne conservés) et **emoji** (simples caractères dans le texte).
+- **Conversations** : privée à deux (uniquement entre **amis acceptés**) ou Groupe Flamme (4 membres).
+- **Expiration** : chaque message expire **24 h après son envoi** (`expire_at = envoyé + 24 h`), lu ou non,
+  de la même façon pour l'expéditeur et tous les destinataires, puis il est **supprimé réellement**.
+- Le **chat du Groupe Flamme** suit la même règle (changement par rapport au chat actuel qui garde tout).
+- **Non-lus** : compteur par conversation, pastille sur l'onglet Messages.
+- **Blocage** : impossible d'écrire à quelqu'un qui nous a bloqués (ou qu'on a bloqués).
+- Envoi interdit aux non-amis pour une conversation privée (vérifié côté serveur).
+
+### Groupe Flamme et dragon
+- **4 membres exactement**. Chaque membre vaut **25 %** ; une validation par membre et par jour de référence ;
+  100 % = flamme du jour validée.
+- **Jour de référence** : minuit **heure de Paris** (`Europe/Paris`), déjà en place dans le code.
+- **Groupe incomplet** (départ ou suppression d'un compte) : les places libres comptent 0 %, la flamme ne peut
+  pas être validée (il faut 4 validations), les membres restants peuvent inviter un remplaçant avec le code.
+- **Dragon** : 5 stades selon les jours de flamme validés (seuils actuels conservés :
+  1 jour = Bébé dragon, 3 = Jeune dragon, 7 = Dragon vétéran, 14 = Dragon légendaire).
+- **Niveau simple** : « Niv. X » = nombre de jours de flamme validés + barre vers le stade suivant.
+- **États d'un membre** : `validé` (a validé aujourd'hui), `à valider` (pas encore aujourd'hui),
+  `en retard` (n'a pas validé hier), `indisponible` (compte supprimé).
+- Récompenses, badges, historique détaillé : hors bêta (V2).
+
+### Notifications internes (bêta)
+- Pastilles dans les onglets : demandes d'amis en attente (Amis), messages non lus (Messages).
+- **Rappel de flamme** dans l'onglet Flamme si le membre n'a pas encore validé (« Il reste X h avant minuit »).
+- Pas de notifications push en bêta (V2).
+
+## 7. Décisions de l'étape 0 (à confirmer)
+
+| Sujet | Choix retenu pour la bêta | État |
+|---|---|---|
+| Fuseau et remise à zéro quotidienne | minuit heure de Paris (déjà en place dans le code) | à confirmer |
+| Story photo | 3 Mo max, compressée à 1080 px avant envoi | proposition |
+| Story texte | 300 caractères max | proposition |
+| Messages texte | 1 à 500 caractères, retours à la ligne conservés | conservé |
+| Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | proposition |
+| Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | proposition (cahier des charges) |
+| Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
+| Maquettes | 4 onglets ; pas d'appels, pas de classement, pas de publications | validé |
+
+## 8. Critères d'acceptation (bêta)
+
+| ID | Test de validation |
+|---|---|
+| A1 | Aucun écran Accueil séparé, aucun fil d'actualité. |
+| A2 | La navigation comporte exactement 4 onglets : Messages, Amis, Flamme, Profil. |
+| A3 | Un non-ami ne peut pas consulter une story privée (vérifié côté serveur). |
+| A4 | Une story expire 24 h après publication (et le fichier est supprimé). |
+| A5 | Un message expire 24 h après son envoi (et le fichier éventuel est supprimé). |
+| A6 | L'expiration est identique pour l'expéditeur et tous les destinataires. |
+| A7 | (bêta) On peut envoyer et recevoir des messages texte et emoji ; vocaux et stickers → V2. |
+| A8 | Les Groupes Flamme sont limités à 4 membres. |
+| A9 | Chaque validation quotidienne ajoute exactement 25 points de pourcentage. |
+| A10 | Un membre ne peut pas valider plusieurs fois pour la même journée de référence. |
+| A11 | Le profil et les statistiques affichent uniquement les données réelles du compte. |
+| A12 | Bloquer, retirer un ami et signaler sont accessibles et fonctionnels. |
+
+## 9. Stack et contraintes
+
+- **Front** : HTML / CSS / JavaScript simple, sans framework ; **Supabase** (comptes, base, temps réel, stockage) ; **Netlify**.
+- **Coût** : 0 €/mois. Stockage Supabase inclus : **1 Go** → d'où les limites strictes et le nettoyage automatique à 24 h.
+- **Design** : mobile-first Android, thème sombre violet / orange (identité actuelle), cartes arrondies, halos,
+  mascotte dragon ; les 4 maquettes du cahier des charges servent de référence d'esprit.
+- **Langue** : français. **Dates** : `jj/mm/aaaa`.
+
+## 10. Étapes de la version bêta
+
+| # | Étape | Résultat attendu | Séances (1 h) |
+|---|---|---|---|
+| 0 | Décisions & papiers | PRD bêta, backlog, avancement à jour | 1 (fait) |
+| 1 | Squelette 4 onglets | Barre du bas, dernier onglet mémorisé, onglet Flamme = existant, 3 écrans « bientôt » | 3 |
+| 2 | Profil | Avatar, nom affiché, bio, statistiques réelles, confidentialité de base | 4 |
+| 3 | Amis | Recherche, demandes, liste, suggestions, retirer un ami | 5 |
+| 4 | Bloquer & signaler | Bloquer / débloquer, signalement enregistré | 3 |
+| 5 | Stories | Texte puis photo, 24 h, vues, privées amis, réponse privée, nettoyage | 5 |
+| 6 | Messagerie texte | Conversations privées + Groupe Flamme, non-lus, expiration 24 h réelle | 7 |
+| 7 | Finitions Flamme + notifications internes | États des membres, groupe incomplet, niveau, pastilles, rappel de flamme | 3 |
+| 8 | Tests & mise en ligne bêta | Tests Android, réseau lent, accès non-autorisés, suppression 24 h, test à 2–3 | 3 |
+
+**Total : environ 30 à 35 séances d'une heure** (≈ 5 semaines à 1 h/jour), hors imprévus.
