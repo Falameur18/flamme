@@ -130,7 +130,8 @@ pour le style ; on ignore ce qu'elles montrent en plus du texte (appels, classem
 | Sujet | Choix retenu pour la bêta | État |
 |---|---|---|
 | Fuseau et remise à zéro quotidienne | minuit heure de Paris (déjà en place dans le code) | ✅ confirmé (23/12/2026) |
-| Story photo | 3 Mo max, compressée à 1080 px avant envoi | proposition |
+| Story photo | 3 Mo max, compressée à 1080 px avant envoi | ✅ confirmé (23/12/2026) |
+| Suppression automatique 24 h | **partout** : stories, messages privés ET chat du Groupe Flamme — l'entrée **et** le fichier stocké sont réellement supprimés par le serveur (pas seulement cachés à l'écran) | ✅ confirmé (23/12/2026) |
 | Story texte | 300 caractères max | proposition |
 | Messages texte | 1 à 500 caractères, retours à la ligne conservés | conservé |
 | Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | proposition |
