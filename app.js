@@ -1,6 +1,7 @@
 // Flamme – logique de l'app
 // Phase 1 : comptes (inscription, connexion, déconnexion, session conservée).
 // Phase 2 : groupes de 4 (créer, code d'invitation, rejoindre, membres).
+// Bêta, étape 1 : barre des 4 onglets (Messages, Amis, Flamme, Profil), dernier onglet mémorisé.
 (function () {
   "use strict";
 
@@ -32,7 +33,6 @@
   });
 
   const ecrans = {
-    accueil: $("ecran-accueil"),
     inscription: $("ecran-inscription"),
     connexion: $("ecran-connexion"),
     connecte: $("ecran-connecte")
@@ -106,16 +106,7 @@
   }
 
   // --- Navigation entre les écrans ---
-  $("btn-voir-inscription").addEventListener("click", () => {
-    viderMessage($("msg-inscription"));
-    montrerEcran("inscription");
-  });
-
-  $("btn-voir-connexion").addEventListener("click", () => {
-    viderMessage($("msg-connexion"));
-    montrerEcran("connexion");
-  });
-
+  // L'app s'ouvre directement sur la connexion ; l'inscription est à un clic.
   document.querySelectorAll("[data-vers]").forEach((bouton) => {
     bouton.addEventListener("click", () => {
       const cible = bouton.getAttribute("data-vers");
@@ -129,6 +120,71 @@
       viderMessage($("msg-inscription"));
       viderMessage($("msg-connexion"));
       montrerEcran(bouton.getAttribute("data-retour"));
+    });
+  });
+
+  // --- Onglets principaux : Messages, Amis, Flamme, Profil ---
+  const ONGLETS = ["messages", "amis", "flamme", "profil"];
+  const ONGLET_DEFAUT = "messages";
+  const CLE_ONGLET = "flamme_onglet";
+  let ongletActif = null;
+
+  // Se souvient du dernier onglet utilisé sur cet appareil (si le navigateur l'autorise).
+  function lireOngletMemoire() {
+    try {
+      const valeur = localStorage.getItem(CLE_ONGLET);
+      return ONGLETS.includes(valeur) ? valeur : null;
+    } catch (erreur) {
+      return null;
+    }
+  }
+
+  function memoriserOnglet(nom) {
+    try {
+      localStorage.setItem(CLE_ONGLET, nom);
+    } catch (erreur) {
+      // Stockage indisponible : l'app s'ouvrira simplement sur l'onglet par défaut.
+    }
+  }
+
+  function oublierOnglet() {
+    try {
+      localStorage.removeItem(CLE_ONGLET);
+    } catch (erreur) {
+      // Rien à faire.
+    }
+  }
+
+  // Affiche le panneau demandé et met en évidence son bouton dans la barre du bas.
+  function choisirOnglet(nom, memoriser) {
+    if (!ONGLETS.includes(nom)) {
+      nom = ONGLET_DEFAUT;
+    }
+    ongletActif = nom;
+    if (memoriser !== false) {
+      memoriserOnglet(nom);
+    }
+    ONGLETS.forEach((cle) => {
+      const panneau = $("onglet-" + cle);
+      if (panneau) {
+        panneau.classList.toggle("cache", cle !== nom);
+      }
+    });
+    document.querySelectorAll(".onglet").forEach((bouton) => {
+      const actif = bouton.getAttribute("data-onglet") === nom;
+      bouton.classList.toggle("actif", actif);
+      if (actif) {
+        bouton.setAttribute("aria-current", "page");
+      } else {
+        bouton.removeAttribute("aria-current");
+      }
+    });
+    window.scrollTo(0, 0);
+  }
+
+  document.querySelectorAll(".onglet").forEach((bouton) => {
+    bouton.addEventListener("click", () => {
+      choisirOnglet(bouton.getAttribute("data-onglet"));
     });
   });
 
@@ -270,10 +326,10 @@
     activerBouton(bouton, false, "Déconnexion...");
     try {
       await supabase.auth.signOut();
-      // onAuthStateChange repasse sur l'accueil.
+      // onAuthStateChange repasse sur la connexion.
     } catch (erreur) {
-      // Même en cas de souci réseau, on revient à l'accueil.
-      montrerEcran("accueil");
+      // Même en cas de souci réseau, on revient à la connexion.
+      montrerEcran("connexion");
     } finally {
       activerBouton(bouton, true);
     }
@@ -365,6 +421,10 @@
       fermerChatPlein(false);
       blocSans.classList.remove("cache");
       blocAvec.classList.add("cache");
+      // Sans groupe, on emmène directement vers l'onglet Flamme pour en créer ou en rejoindre un.
+      if (ongletActif === ONGLET_DEFAUT) {
+        choisirOnglet("flamme", false);
+      }
       return;
     }
 
@@ -1192,6 +1252,8 @@
       viderMessage($("msg-copier"));
       viderMessage($("msg-flammer"));
       montrerEcran("connecte");
+      // Rouvre le dernier onglet utilisé, sinon Messages.
+      choisirOnglet(lireOngletMemoire() || ONGLET_DEFAUT);
       chargerGroupe();
     } else {
       utilisateurCourant = null;
@@ -1208,7 +1270,9 @@
       reinitialiserMascotte();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
-      montrerEcran("accueil");
+      oublierOnglet();
+      ongletActif = null;
+      montrerEcran("connexion");
     }
   }
 
@@ -1218,7 +1282,7 @@
       afficherSession(data.session);
     })
     .catch(() => {
-      montrerEcran("accueil");
+      montrerEcran("connexion");
     })
     .finally(() => {
       document.body.classList.remove("chargement");
