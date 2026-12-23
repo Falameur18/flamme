@@ -45,7 +45,7 @@ Détail dans `App/docs/PRD.md` (sections 5 à 10).
 | # | Étape bêta | Statut | Séances (1 h) |
 |---|---|---|---|
 | 0 | Décisions & papiers (PRD bêta, backlog, avancement) | ✅ fait (23/12/2026) | 1 |
-| 1 | Squelette 4 onglets (barre du bas, dernier onglet mémorisé, Flamme = existant, 3 écrans « bientôt ») | à faire | 3 |
+| 1 | Squelette 4 onglets (barre du bas, dernier onglet mémorisé, Flamme = existant, 3 écrans « bientôt ») | ✅ fusionnée (PR #9), en ligne (23/12/2026) | 3 |
 | 2 | Profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base) | à faire | 4 |
 | 3 | Amis (recherche, demandes, liste, suggestions, retirer) | à faire | 5 |
 | 4 | Bloquer & signaler | à faire | 3 |
@@ -62,3 +62,4 @@ Détail dans `App/docs/PRD.md` (sections 5 à 10).
 - 22/12/2026 : Phase 4 fusionnée (PR #5) et en ligne : mascotte à 5 dragons illustrés (Œuf, Bébé dragon, Jeune dragon, Dragon vétéran, Dragon légendaire) fondus dans la carte et l'écran, animation plein écran à chaque nouveau stade, tableau de suivi `mascot_seen` remis à zéro pour tous les comptes.
 - 22–23/12/2026 : Phase 5 (chat de groupe temps réel) développée sur `phase-5-chat` : conversation plein écran sombre aux couleurs Flamme, saisie avec Entrée = nouvelle ligne, temps réel, puis page du groupe compacte tenant sur un seul écran sans défilement.
 - 23/12/2026 : Phase 5 fusionnée (PR #7, commit `8d2f07c`) et en ligne (chat + page compacte). Cahier des charges « Flamme » v1.0 reçu et lu ; **version bêta validée** : le cahier des charges remplace le PRD V1 (PRD réécrit, backlog mis à jour). Étape 0 terminée. Prochaine étape : 1 – squelette à 4 onglets.
+- 23/12/2026 : Étape bêta 1 fusionnée (PR #9, commit `d724028`) : écran d'accueil supprimé (ouverture directe sur Se connecter), barre des 4 onglets en bas (Messages, Amis, Flamme, Profil), onglet Flamme = page du groupe compacte existante, écrans « Bientôt » pour Messages/Amis, déconnexion déplacée dans Profil, dernier onglet mémorisé, compte sans groupe envoyé sur Flamme. Testé sur la preview (5 points validés). Prochaine étape : 2 – Profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base).
