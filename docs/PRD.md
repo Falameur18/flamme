@@ -134,8 +134,8 @@ pour le style ; on ignore ce qu'elles montrent en plus du texte (appels, classem
 | Suppression automatique 24 h | **partout** : stories, messages privés ET chat du Groupe Flamme — l'entrée **et** le fichier stocké sont réellement supprimés par le serveur (pas seulement cachés à l'écran) | ✅ confirmé (23/12/2026) |
 | Story texte | 300 caractères max | ✅ confirmé (23/12/2026) |
 | Messages texte | 1 à 500 caractères, retours à la ligne conservés | ✅ confirmé (23/12/2026) |
-| Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | proposition |
-| Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | proposition (cahier des charges) |
+| Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | ✅ confirmé (23/12/2026) |
+| Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
 | Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
 | Maquettes | 4 onglets ; pas d'appels, pas de classement, pas de publications | validé |
 
