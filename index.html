@@ -70,8 +70,11 @@
 
     <!-- Écran 4 : connecté -->
     <section id="ecran-connecte" class="ecran carte cache">
-      <div class="logo" aria-hidden="true">🔥</div>
-      <h2>Salut <span id="pseudo-affiche"></span> !</h2>
+      <header class="entete-joueur">
+        <span class="logo" aria-hidden="true">🔥</span>
+        <h2>Salut <span id="pseudo-affiche"></span> !</h2>
+        <button id="btn-deconnexion" class="btn btn-deconnexion" type="button">Se déconnecter</button>
+      </header>
 
       <!-- Pas encore de groupe -->
       <div id="bloc-sans-groupe">
@@ -119,7 +122,7 @@
         <div class="boite-code">
           <span class="boite-code-label">Code d'invitation</span>
           <strong id="groupe-code-affiche" class="code"></strong>
-          <button id="btn-copier-code" class="btn btn-mini" type="button">Copier le code</button>
+          <button id="btn-copier-code" class="btn btn-mini" type="button" aria-label="Copier le code d'invitation" title="Copier le code d'invitation">Copier</button>
           <p id="msg-copier" class="message" role="status" aria-live="polite"></p>
         </div>
 
@@ -157,11 +160,7 @@
 
         <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
         <ul id="liste-membres" class="membres"></ul>
-
-        <p class="tagline petit">La mascotte grandit à chaque flamme validée 🐉</p>
       </div>
-
-      <button id="btn-deconnexion" class="btn btn-secondaire" type="button">Se déconnecter</button>
     </section>
 
   </main>

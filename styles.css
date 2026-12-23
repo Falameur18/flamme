@@ -91,6 +91,42 @@ h2 {
   line-height: 1.45;
 }
 
+/* En-tête de l'écran connecté : salut + bouton de déconnexion. */
+.entete-joueur {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  text-align: left;
+}
+
+.entete-joueur .logo {
+  flex: none;
+  margin: 0;
+  font-size: 36px;
+  animation: flotte 2.6s ease-in-out infinite;
+}
+
+.entete-joueur h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.btn.btn-deconnexion {
+  flex: none;
+  width: auto;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--violet-fonce);
+  background: #f1ecff;
+}
+
 .actions {
   display: flex;
   flex-direction: column;
@@ -1103,6 +1139,376 @@ body.chat-ouvert {
   font-weight: 600;
   line-height: 1.4;
   color: #cbb9e8;
+}
+
+/* ============================================================
+   PAGE DU GROUPE : TOUT SUR UN SEUL ÉCRAN (sans défilement)
+   ============================================================ */
+
+body.dans-groupe {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: clamp(6px, 1.4dvh, 12px) 10px;
+  padding-top: max(clamp(6px, 1.4dvh, 12px), env(safe-area-inset-top));
+  padding-bottom: max(clamp(6px, 1.4dvh, 12px), env(safe-area-inset-bottom));
+  overflow: hidden;
+  align-items: center;
+}
+
+body.dans-groupe .app {
+  height: 100%;
+}
+
+body.dans-groupe #ecran-connecte {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: clamp(8px, 1.6dvh, 16px) clamp(10px, 3vw, 16px);
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+/* --- En-tête compact : 🔥 Salut pseudo ! [Se déconnecter] --- */
+body.dans-groupe .entete-joueur {
+  flex: none;
+  gap: 6px;
+  margin: 0 0 1px;
+}
+
+body.dans-groupe .entete-joueur .logo {
+  font-size: 21px;
+  animation: none;
+}
+
+body.dans-groupe .entete-joueur h2 {
+  font-size: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.dans-groupe .btn.btn-deconnexion {
+  width: auto;
+  padding: 5px 9px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+body.dans-groupe #btn-deconnexion {
+  margin-top: 0;
+}
+
+body.dans-groupe .nom-groupe {
+  flex: none;
+  margin: 0 0 1px;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Tout le contenu du groupe s'empile dans la hauteur restante. */
+body.dans-groupe #bloc-groupe {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(4px, 1.05dvh, 9px);
+}
+
+/* --- Mascotte : la scène prend tout l'espace libre --- */
+body.dans-groupe .mascotte-carte {
+  flex: 1 1 auto;
+  min-height: 84px;
+  max-height: 430px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px 5px;
+  margin: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+body.dans-groupe .mascotte-scene {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  margin: 0;
+}
+
+body.dans-groupe .mascotte-image,
+body.dans-groupe .mascotte-image.stade-1,
+body.dans-groupe .mascotte-image.stade-2,
+body.dans-groupe .mascotte-image.stade-3,
+body.dans-groupe .mascotte-image.stade-4,
+body.dans-groupe .mascotte-image.stade-5 {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+}
+
+body.dans-groupe .mascotte-halo {
+  width: clamp(110px, 20dvh, 220px);
+  height: clamp(110px, 20dvh, 220px);
+}
+
+body.dans-groupe .mascotte-etincelle {
+  font-size: 14px;
+}
+
+body.dans-groupe .mascotte-etincelle.e1 {
+  left: calc(50% - 100px);
+  top: 12%;
+}
+
+body.dans-groupe .mascotte-etincelle.e2 {
+  right: calc(50% - 100px);
+  top: 36%;
+}
+
+body.dans-groupe .mascotte-etincelle.e3 {
+  left: calc(50% - 85px);
+  bottom: 6%;
+  font-size: 11px;
+}
+
+body.dans-groupe .mascotte-nom {
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.15;
+}
+
+body.dans-groupe .mascotte-detail {
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+/* --- Code d'invitation : une seule ligne compacte --- */
+body.dans-groupe .boite-code {
+  flex: none;
+  flex-direction: row;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 6px 4px 10px;
+  border-width: 1.5px;
+  border-radius: 12px;
+}
+
+body.dans-groupe .boite-code-label {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 8.5px;
+  line-height: 1.2;
+  letter-spacing: 0.5px;
+  text-align: left;
+}
+
+body.dans-groupe .code {
+  flex: none;
+  padding-left: 3px;
+  font-size: 21px;
+  line-height: 1.1;
+  letter-spacing: 3px;
+}
+
+body.dans-groupe .btn-mini {
+  flex: none;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+/* --- Flamme du jour : carte compacte --- */
+body.dans-groupe .flamme-jour {
+  flex: none;
+  margin: 0;
+  padding: 6px 10px 8px;
+  border-width: 1.5px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+body.dans-groupe .flamme-entete {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+body.dans-groupe .flamme-emoji {
+  font-size: 22px;
+}
+
+body.dans-groupe .flamme-titres {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.dans-groupe .flamme-titre {
+  font-size: 10.5px;
+  letter-spacing: 0.7px;
+  white-space: nowrap;
+}
+
+body.dans-groupe .flamme-pct {
+  margin: 0;
+  font-size: 20px;
+}
+
+body.dans-groupe .jauge {
+  height: 10px;
+}
+
+body.dans-groupe .flamme-message {
+  min-height: 0;
+  margin: 4px 0 5px;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+body.dans-groupe .flamme-jour .btn {
+  padding: 8px 12px;
+  font-size: 13.5px;
+  line-height: 1.2;
+}
+
+/* --- Accès au chat : bandeau compact --- */
+body.dans-groupe .chat-entree {
+  flex: none;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px;
+  border-width: 1.5px;
+  border-radius: 13px;
+}
+
+body.dans-groupe .chat-entree-icone {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+}
+
+body.dans-groupe .chat-entree-titre {
+  font-size: 12.5px;
+  line-height: 1.15;
+}
+
+body.dans-groupe .chat-entree-apercu {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+body.dans-groupe .chat-entree-fleche {
+  font-size: 22px;
+}
+
+/* --- Membres : grille 2 x 2 --- */
+body.dans-groupe .membres-titre {
+  flex: none;
+  margin: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--texte-doux);
+}
+
+body.dans-groupe .membres {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 6px;
+  margin: 0;
+}
+
+body.dans-groupe .membre {
+  height: 29px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  overflow: hidden;
+}
+
+body.dans-groupe .membre::before {
+  font-size: 12px;
+  line-height: 1;
+}
+
+body.dans-groupe .membre-place-libre {
+  font-size: 12px;
+}
+
+body.dans-groupe .membres .membre-pseudo {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.dans-groupe .membres .membre-statut {
+  flex: none;
+  font-size: 13px;
+}
+
+/* Les confirmations (code copié, erreur de flamme) s'affichent en pastille
+   flottante pour ne jamais décaler la page. */
+body.dans-groupe #msg-copier,
+body.dans-groupe #msg-flammer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  min-height: 0;
+  margin: 0;
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  box-shadow: 0 8px 24px rgba(20, 8, 60, 0.28);
+}
+
+body.dans-groupe #msg-copier:empty,
+body.dans-groupe #msg-flammer:empty {
+  display: none;
+}
+
+/* Sécurité : si l'écran est vraiment trop bas (téléphone couché, mini-fenêtre),
+   on réautorise le défilement au lieu de couper du contenu. */
+@media (max-height: 440px) {
+  body.dans-groupe {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  body.dans-groupe #ecran-connecte {
+    overflow: visible;
+  }
+
+  body.dans-groupe .mascotte-carte {
+    min-height: 130px;
+  }
 }
 
 /* ============================================================

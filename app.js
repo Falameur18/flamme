@@ -53,6 +53,9 @@
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
+    if (nom !== "connecte") {
+      document.body.classList.remove("dans-groupe");
+    }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
     });
@@ -67,6 +70,21 @@
   function viderMessage(element) {
     element.textContent = "";
     element.className = "message";
+  }
+
+  // Affiche une confirmation qui s'efface toute seule au bout de quelques secondes.
+  // Sur la page compacte du groupe, ces messages sont des pastilles flottantes :
+  // ils ne doivent pas rester posés sur les membres.
+  const minuteriesToast = {};
+  function afficherToast(element, texte, type, duree) {
+    if (minuteriesToast[element.id]) {
+      clearTimeout(minuteriesToast[element.id]);
+    }
+    afficherMessage(element, texte, type);
+    minuteriesToast[element.id] = setTimeout(() => {
+      viderMessage(element);
+      delete minuteriesToast[element.id];
+    }, duree || 3000);
   }
 
   function emailDepuisPseudo(pseudo) {
@@ -343,16 +361,20 @@
     const blocAvec = $("bloc-groupe");
 
     if (!groupeActuel) {
+      document.body.classList.remove("dans-groupe");
       fermerChatPlein(false);
       blocSans.classList.remove("cache");
       blocAvec.classList.add("cache");
       return;
     }
 
+    // La page du groupe tient sur un seul écran (aucun défilement).
+    document.body.classList.add("dans-groupe");
     blocSans.classList.add("cache");
     blocAvec.classList.remove("cache");
 
     $("groupe-nom-affiche").textContent = groupeActuel.nom;
+    $("groupe-nom-affiche").title = groupeActuel.nom;
     $("groupe-code-affiche").textContent = groupeActuel.code;
     $("groupe-nb").textContent = String(groupeActuel.membres.length);
     viderMessage($("msg-copier"));
@@ -483,9 +505,9 @@
         throw new Error("presse-papiers indisponible");
       }
       await navigator.clipboard.writeText(groupeActuel.code);
-      afficherMessage(message, "Code copié !", "succes");
+      afficherToast(message, "Code copié !", "succes", 2500);
     } catch (erreur) {
-      afficherMessage(message, "Copie impossible ici : note le code à la main.", "erreur");
+      afficherToast(message, "Copie impossible ici : note le code à la main.", "erreur", 4500);
     }
   });
 
@@ -603,16 +625,16 @@
     try {
       const { data, error } = await supabase.rpc("flammer");
       if (error) {
-        afficherMessage(message, messageErreurFlamme(error), "erreur");
+        afficherToast(message, messageErreurFlamme(error), "erreur", 4500);
         await chargerEtatFlamme();
         return;
       }
       etatFlamme = data;
       afficherEtatFlamme();
       afficherMembres();
-      afficherMessage(message, "Bien joué, tu as flambé ! 🔥", "succes");
+      afficherToast(message, "Bien joué, tu as flambé ! 🔥", "succes", 3000);
     } catch (erreur) {
-      afficherMessage(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+      afficherToast(message, "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur", 4500);
     } finally {
       afficherEtatFlamme();
     }
