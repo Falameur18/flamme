@@ -169,14 +169,99 @@
       </div>
         </section>
 
-        <!-- Onglet Profil -->
-        <section id="onglet-profil" class="panneau panneau-bientot cache" aria-label="Profil">
-          <span class="bientot-icone" aria-hidden="true">👤</span>
-          <h3>Profil</h3>
-          <p class="bientot-texte">Bientôt : ton avatar, ta bio et tes statistiques.</p>
+        <!-- Onglet Profil (thème sombre fidèle à la maquette) -->
+        <section id="onglet-profil" class="panneau panneau-profil cache" aria-label="Profil">
+          <!-- En-tête : avatar avec anneau lumineux, nom, pseudo, bio -->
+          <div class="profil-hero">
+            <div class="profil-avatar-cadre">
+              <button id="btn-avatar" class="profil-avatar" type="button" aria-label="Changer ma photo de profil" title="Changer ma photo de profil">
+                <span id="profil-avatar-initiale" class="profil-avatar-initiale" aria-hidden="true">?</span>
+                <img id="profil-avatar-image" class="profil-avatar-image cache" src="" alt="Ma photo de profil">
+              </button>
+              <span class="profil-avatar-camera" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" focusable="false"><path fill="currentColor" d="M9 4 7.5 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5L15 4H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg>
+              </span>
+              <input id="fichier-avatar" class="profil-fichier" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+            </div>
+            <div class="profil-identite">
+              <h3 id="profil-nom-affiche" class="profil-nom">Chargement...</h3>
+              <p id="profil-pseudo" class="profil-pseudo">@…</p>
+              <p id="profil-bio-affiche" class="profil-bio cache"></p>
+            </div>
+          </div>
+
+          <!-- Statistiques réelles du compte -->
+          <div class="profil-stats" role="group" aria-label="Mes statistiques">
+            <div class="profil-stat">
+              <span class="profil-stat-icone" aria-hidden="true">👥</span>
+              <span class="profil-stat-texte">
+                <span class="profil-stat-valeur" id="profil-nb-amis">0</span>
+                <span class="profil-stat-label">Amis</span>
+              </span>
+            </div>
+            <div class="profil-stat">
+              <span class="profil-stat-icone" aria-hidden="true">🐲</span>
+              <span class="profil-stat-texte">
+                <span class="profil-stat-valeur" id="profil-nb-groupes">0</span>
+                <span class="profil-stat-label" id="profil-groupe-nom" title="Aucun groupe">Aucun groupe</span>
+              </span>
+            </div>
+            <div class="profil-stat">
+              <span class="profil-stat-icone" aria-hidden="true">🔥</span>
+              <span class="profil-stat-texte">
+                <span class="profil-stat-valeur" id="profil-nb-flammes">0</span>
+                <span class="profil-stat-label" title="Jours de flamme validés">Flammes</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Carte du dragon : niveau simple, stade et progression réels -->
+          <div class="profil-dragon" id="profil-dragon">
+            <div class="profil-dragon-texte">
+              <span class="profil-dragon-niveau">⭐ Niv. <span id="profil-dragon-niv">0</span></span>
+              <p class="profil-dragon-nom" id="profil-dragon-nom">Œuf</p>
+              <p class="profil-dragon-detail" id="profil-dragon-detail">0 jour de flamme validé</p>
+              <div class="profil-dragon-jauge" id="profil-dragon-jauge" role="progressbar"
+                   aria-label="Progression vers le stade suivant"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="profil-dragon-remplissage" id="profil-dragon-remplissage"></div>
+              </div>
+              <button class="btn profil-dragon-btn" id="btn-voir-dragon" type="button">Voir mon dragon <span aria-hidden="true">›</span></button>
+            </div>
+            <div class="profil-dragon-image-cadre" aria-hidden="true">
+              <img id="profil-dragon-image" class="profil-dragon-image" src="assets/mascotte/stade-1.webp" alt="" draggable="false">
+            </div>
+          </div>
+
+          <!-- Modification du nom affiché et de la bio -->
+          <form id="form-profil" class="profil-carte" novalidate>
+            <h3 class="profil-carte-titre">Mon profil</h3>
+            <label for="profil-nom">Nom affiché</label>
+            <input id="profil-nom" name="nom" type="text" maxlength="30" placeholder="ex. Digital Master" autocomplete="nickname">
+            <label for="profil-bio">Bio</label>
+            <textarea id="profil-bio" name="bio" rows="2" maxlength="120" placeholder="Quelques mots sur toi..."></textarea>
+            <div class="profil-carte-pied">
+              <span id="profil-bio-compteur" class="profil-compteur">0/120</span>
+              <button type="submit" id="btn-enregistrer-profil" class="btn btn-profil">Enregistrer</button>
+            </div>
+          </form>
+
+          <!-- Confidentialité de base : amis seulement (par défaut) ou tout le monde -->
+          <section class="profil-carte" aria-labelledby="profil-confidentialite-titre">
+            <h3 class="profil-carte-titre" id="profil-confidentialite-titre">🔒 Confidentialité</h3>
+            <p class="profil-carte-aide">Qui peut voir ta bio, tes statistiques et ton dragon ?</p>
+            <div class="profil-visibilite" role="radiogroup" aria-labelledby="profil-confidentialite-titre">
+              <button type="button" class="profil-choix actif" data-visibilite="amis" role="radio" aria-checked="true">Mes amis seulement</button>
+              <button type="button" class="profil-choix" data-visibilite="tous" role="radio" aria-checked="false">Tout le monde</button>
+            </div>
+          </section>
+
           <button id="btn-deconnexion" class="btn btn-deconnexion" type="button">Se déconnecter</button>
         </section>
       </div>
+
+      <!-- Confirmation du profil (pastille flottante au-dessus de la barre) -->
+      <p id="msg-profil" class="message profil-toast" role="status" aria-live="polite"></p>
 
       <!-- Barre des 4 onglets principaux -->
       <nav class="barre-onglets" aria-label="Onglets principaux">

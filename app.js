@@ -2,6 +2,7 @@
 // Phase 1 : comptes (inscription, connexion, déconnexion, session conservée).
 // Phase 2 : groupes de 4 (créer, code d'invitation, rejoindre, membres).
 // Bêta, étape 1 : barre des 4 onglets (Messages, Amis, Flamme, Profil), dernier onglet mémorisé.
+// Bêta, étape 2 : profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base).
 (function () {
   "use strict";
 
@@ -15,6 +16,13 @@
   const REGEX_PSEUDO = /^[A-Za-z0-9_]{3,20}$/;
   const REGEX_CODE = /^[A-Z0-9]{6}$/;
   const MAX_MEMBRES = 4;
+
+  // Profil (bêta, étape 2).
+  const MAX_NOM_PROFIL = 30;
+  const MAX_BIO_PROFIL = 120;
+  const TAILLE_AVATAR = 256;
+  const QUALITE_AVATAR = 0.85;
+  const POIDS_MAX_SOURCE_AVATAR = 15 * 1024 * 1024;
 
   const $ = (id) => document.getElementById(id);
 
@@ -31,6 +39,15 @@
     const image = new Image();
     image.src = IMAGES_MASCOTTE[stade];
   });
+
+  // Les 5 stades du dragon (mêmes seuils que le serveur) pour la carte du profil.
+  const STADES_DRAGON = [
+    { stade: 1, min: 0, nom: "Œuf" },
+    { stade: 2, min: 1, nom: "Bébé dragon" },
+    { stade: 3, min: 3, nom: "Jeune dragon" },
+    { stade: 4, min: 7, nom: "Dragon vétéran" },
+    { stade: 5, min: 14, nom: "Dragon légendaire" }
+  ];
 
   const ecrans = {
     inscription: $("ecran-inscription"),
@@ -50,11 +67,16 @@
   let messagesGroupe = [];
   let idsMessagesAffiches = new Set();
   let premierChargementMessages = true;
+  let profil = null;
+  let profilFormulaireModifie = false;
+  let envoiAvatarEnCours = false;
+  let visibiliteEnCours = false;
 
   // --- Petits utilitaires d'affichage ---
   function montrerEcran(nom) {
     if (nom !== "connecte") {
       document.body.classList.remove("dans-groupe");
+      document.body.classList.remove("profil-ouvert");
     }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
@@ -179,6 +201,13 @@
         bouton.removeAttribute("aria-current");
       }
     });
+    // Le thème sombre du profil ne s'applique que sur cet onglet.
+    document.body.classList.toggle("profil-ouvert", nom === "profil");
+    // Onglet Profil rouvert : on rafraîchit les statistiques réelles
+    // (sans toucher au formulaire s'il est déjà chargé).
+    if (nom === "profil" && utilisateurCourant && profil) {
+      chargerProfil(false);
+    }
     window.scrollTo(0, 0);
   }
 
@@ -361,40 +390,26 @@
     etatMascotte = null;
     reinitialiserMessages();
     try {
-      const { data: membres, error: erreurMembres } = await supabase
-        .from("group_members")
-        .select("user_id, joined_at, profiles(pseudo)")
-        .order("joined_at", { ascending: true });
+      // Le serveur renvoie le groupe du membre connecté et la liste des membres
+      // (pseudo compris) sans exposer les profils des autres comptes.
+      const { data: groupe, error: erreurGroupe } = await supabase.rpc("mon_groupe");
 
-      if (erreurMembres) {
-        throw erreurMembres;
+      if (erreurGroupe) {
+        throw erreurGroupe;
       }
 
-      if (!membres || membres.length === 0) {
+      if (!groupe) {
         groupeActuel = null;
       } else {
-        const { data: groupe, error: erreurGroupe } = await supabase
-          .from("groups")
-          .select("id, name, invite_code")
-          .maybeSingle();
-
-        if (erreurGroupe) {
-          throw erreurGroupe;
-        }
-
-        if (!groupe) {
-          groupeActuel = null;
-        } else {
-          groupeActuel = {
-            id: groupe.id,
-            nom: groupe.name,
-            code: groupe.invite_code,
-            membres: membres.map((membre) => ({
-              id: membre.user_id,
-              pseudo: membre.profiles && membre.profiles.pseudo ? membre.profiles.pseudo : "?"
-            }))
-          };
-        }
+        groupeActuel = {
+          id: groupe.id,
+          nom: groupe.nom,
+          code: groupe.code,
+          membres: (groupe.membres || []).map((membre) => ({
+            id: membre.id,
+            pseudo: membre.pseudo || "?"
+          }))
+        };
       }
     } catch (erreur) {
       groupeActuel = null;
@@ -408,6 +423,10 @@
     } else {
       etatFlamme = null;
       afficherEtatFlamme();
+    }
+    // Le groupe (et donc les statistiques du profil) vient peut-être de changer.
+    if (utilisateurCourant && profil) {
+      chargerProfil(false);
     }
   }
 
@@ -445,6 +464,10 @@
 
   // Affiche les 4 places : membres présents (avec leur statut du jour) puis places libres.
   function afficherMembres() {
+    // La déconnexion a pu arriver pendant un chargement : plus de groupe à afficher.
+    if (!groupeActuel) {
+      return;
+    }
     const liste = $("liste-membres");
     liste.innerHTML = "";
 
@@ -623,6 +646,10 @@
     } catch (erreur) {
       etatFlamme = null;
     }
+    // Déconnecté ou groupe quitté pendant l'attente : on n'affiche rien.
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
     afficherEtatFlamme();
     afficherMembres();
     await chargerMascotte();
@@ -732,6 +759,10 @@
       }
       etatMascotte = data;
     } catch (erreur) {
+      return;
+    }
+    // Déconnecté pendant l'attente : on n'affiche pas la mascotte.
+    if (!utilisateurCourant || !groupeActuel) {
       return;
     }
     afficherMascotte();
@@ -1053,6 +1084,10 @@
       // En cas de souci réseau, on garde les messages déjà affichés.
       return;
     }
+    // Déconnecté pendant l'attente : on n'affiche pas les messages.
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
     // Au premier chargement on descend tout en bas ; ensuite seulement si on y est déjà.
     afficherMessages(premierChargementMessages);
   }
@@ -1238,10 +1273,434 @@
   });
 
   // =====================================================================
+  // PROFIL (bêta, étape 2)
+  // =====================================================================
+
+  // Traduit les erreurs du profil en messages clairs.
+  function messageErreurProfil(erreur) {
+    const texte = erreur && erreur.message ? erreur.message : "";
+    if (texte.indexOf("NOM_TROP_LONG") !== -1) return "Le nom affiché doit faire 30 caractères maximum.";
+    if (texte.indexOf("BIO_TROP_LONG") !== -1) return "La bio doit faire 120 caractères maximum.";
+    if (texte.indexOf("VISIBILITE_INVALIDE") !== -1) return "Ce réglage de confidentialité n'est pas valide.";
+    if (texte.indexOf("AVATAR_INVALIDE") !== -1) return "L'adresse de la photo n'est pas valide.";
+    if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
+    if (texte.indexOf("PROFIL_INTROUVABLE") !== -1) return "Profil introuvable. Recharge la page.";
+    return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
+  }
+
+  function initialeAvatar(pseudo) {
+    const texte = (pseudo || "?").trim();
+    return texte ? texte.charAt(0).toUpperCase() : "?";
+  }
+
+  function majCompteurBio() {
+    const longueur = [...$("profil-bio").value].length;
+    $("profil-bio-compteur").textContent = longueur + "/" + MAX_BIO_PROFIL;
+    $("profil-bio-compteur").classList.toggle("limite", longueur >= MAX_BIO_PROFIL);
+  }
+
+  function majBoutonsVisibilite() {
+    const visibilite = profil && profil.visibilite === "tous" ? "tous" : "amis";
+    document.querySelectorAll(".profil-choix").forEach((bouton) => {
+      const actif = bouton.getAttribute("data-visibilite") === visibilite;
+      bouton.classList.toggle("actif", actif);
+      bouton.setAttribute("aria-checked", actif ? "true" : "false");
+    });
+  }
+
+  // Calcule le stade du dragon à partir des jours de flamme validés
+  // (mêmes seuils que la fonction serveur etat_mascotte).
+  function stadeDragonPour(jours) {
+    let courant = STADES_DRAGON[0];
+    let suivant = STADES_DRAGON[1];
+    STADES_DRAGON.forEach((stade, index) => {
+      if (jours >= stade.min) {
+        courant = stade;
+        suivant = STADES_DRAGON[index + 1] || null;
+      }
+    });
+    return { courant, suivant };
+  }
+
+  function afficherDragonProfil(jours) {
+    const total = Math.max(0, Number(jours) || 0);
+    const { courant, suivant } = stadeDragonPour(total);
+
+    const carte = $("profil-dragon");
+    const estFinal = courant.stade === 5;
+    carte.classList.toggle("final", estFinal);
+
+    $("profil-dragon-niv").textContent = String(total);
+    $("profil-dragon-nom").textContent = courant.nom + (estFinal ? " 👑" : "");
+
+    let detail = total + (total > 1 ? " jours" : " jour") +
+      " de flamme validé" + (total > 1 ? "s" : "");
+    let pct = 100;
+    if (suivant) {
+      const reste = Math.max(suivant.min - total, 0);
+      detail += " · encore " + reste + (reste > 1 ? " jours" : " jour") +
+        " avant « " + suivant.nom + " »";
+      pct = Math.round(((total - courant.min) / (suivant.min - courant.min)) * 100);
+      pct = Math.max(0, Math.min(99, pct));
+    }
+    $("profil-dragon-detail").textContent = detail;
+    $("profil-dragon-remplissage").style.width = pct + "%";
+    $("profil-dragon-jauge").setAttribute("aria-valuenow", String(pct));
+
+    const image = $("profil-dragon-image");
+    const source = IMAGES_MASCOTTE[courant.stade] || IMAGES_MASCOTTE[1];
+    if (image.getAttribute("src") !== source) {
+      image.src = source;
+    }
+  }
+
+  // Affiche le profil et ses statistiques (remplit le formulaire seulement si demandé,
+  // pour ne pas écraser une saisie en cours lors d'un simple rafraîchissement).
+  function afficherProfil(remplirFormulaire) {
+    const p = profil;
+    if (!p) {
+      return;
+    }
+
+    $("profil-nom-affiche").textContent = p.nom_affiche || p.pseudo || "?";
+    $("profil-pseudo").textContent = "@" + (p.pseudo || "?");
+
+    const bio = p.bio ? "« " + p.bio + " »" : "";
+    $("profil-bio-affiche").textContent = bio;
+    $("profil-bio-affiche").classList.toggle("cache", !bio);
+
+    const image = $("profil-avatar-image");
+    const initiale = $("profil-avatar-initiale");
+    if (p.avatar_url) {
+      if (image.getAttribute("src") !== p.avatar_url) {
+        image.src = p.avatar_url;
+      }
+      image.alt = "Photo de profil de " + (p.pseudo || "?");
+      image.classList.remove("cache");
+      initiale.classList.add("cache");
+    } else {
+      image.classList.add("cache");
+      image.removeAttribute("src");
+      initiale.textContent = initialeAvatar(p.pseudo);
+      initiale.classList.remove("cache");
+    }
+
+    $("profil-nb-amis").textContent = String(Number(p.nb_amis) || 0);
+    $("profil-nb-groupes").textContent = p.a_groupe ? "1" : "0";
+    const nomGroupe = p.a_groupe ? (p.nom_groupe || "Mon groupe") : "Aucun groupe";
+    $("profil-groupe-nom").textContent = nomGroupe;
+    $("profil-groupe-nom").title = nomGroupe;
+    $("profil-nb-flammes").textContent = String(Number(p.jours_valides) || 0);
+
+    afficherDragonProfil(p.jours_valides);
+    majBoutonsVisibilite();
+
+    if (remplirFormulaire) {
+      $("profil-nom").value = p.nom_affiche || "";
+      $("profil-bio").value = p.bio || "";
+      profilFormulaireModifie = false;
+      majCompteurBio();
+    }
+  }
+
+  // Récupère le profil et les statistiques réelles auprès du serveur.
+  async function chargerProfil(remplirFormulaire) {
+    if (!utilisateurCourant) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc("mon_profil");
+      if (error) {
+        throw error;
+      }
+      if (!data) {
+        return;
+      }
+      profil = data;
+      afficherProfil(remplirFormulaire === true);
+    } catch (erreur) {
+      // Silence réseau : on garde ce qui est déjà affiché.
+    }
+  }
+
+  function reinitialiserProfil() {
+    profil = null;
+    profilFormulaireModifie = false;
+    envoiAvatarEnCours = false;
+    visibiliteEnCours = false;
+    viderMessage($("msg-profil"));
+    $("form-profil").reset();
+    majCompteurBio();
+
+    $("profil-nom-affiche").textContent = "…";
+    $("profil-pseudo").textContent = "@…";
+    $("profil-bio-affiche").textContent = "";
+    $("profil-bio-affiche").classList.add("cache");
+    $("profil-avatar-image").classList.add("cache");
+    $("profil-avatar-image").removeAttribute("src");
+    $("profil-avatar-initiale").textContent = "?";
+    $("profil-avatar-initiale").classList.remove("cache");
+    $("profil-nb-amis").textContent = "0";
+    $("profil-nb-groupes").textContent = "0";
+    $("profil-groupe-nom").textContent = "Aucun groupe";
+    $("profil-groupe-nom").title = "Aucun groupe";
+    $("profil-nb-flammes").textContent = "0";
+
+    $("btn-avatar").disabled = false;
+    $("btn-avatar").classList.remove("envoi");
+    $("btn-enregistrer-profil").disabled = false;
+    document.querySelectorAll(".profil-choix").forEach((bouton) => {
+      bouton.disabled = false;
+    });
+    afficherDragonProfil(0);
+    majBoutonsVisibilite();
+  }
+
+  // --- Enregistrer le nom affiché et la bio ---
+  $("profil-nom").addEventListener("input", () => {
+    profilFormulaireModifie = true;
+  });
+
+  $("profil-bio").addEventListener("input", () => {
+    profilFormulaireModifie = true;
+    majCompteurBio();
+  });
+
+  $("form-profil").addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+    if (!utilisateurCourant) {
+      return;
+    }
+    const message = $("msg-profil");
+    const bouton = $("btn-enregistrer-profil");
+    viderMessage(message);
+
+    const nom = $("profil-nom").value.trim();
+    const bio = $("profil-bio").value.trim();
+    if ([...nom].length > MAX_NOM_PROFIL) {
+      afficherToast(message, "Le nom affiché doit faire 30 caractères maximum.", "erreur", 4000);
+      $("profil-nom").focus();
+      return;
+    }
+    if ([...bio].length > MAX_BIO_PROFIL) {
+      afficherToast(message, "La bio doit faire 120 caractères maximum.", "erreur", 4000);
+      $("profil-bio").focus();
+      return;
+    }
+
+    activerBouton(bouton, false, "Enregistrement...");
+    try {
+      const { data, error } = await supabase.rpc("maj_mon_profil", {
+        p_nom_affiche: nom,
+        p_bio: bio
+      });
+      if (error) {
+        throw error;
+      }
+      if (profil && data) {
+        profil.nom_affiche = data.nom_affiche;
+        profil.bio = data.bio;
+      }
+      // Le serveur a nettoyé les espaces : on réaffiche les valeurs enregistrées.
+      $("profil-nom").value = (data && data.nom_affiche) || "";
+      $("profil-bio").value = (data && data.bio) || "";
+      profilFormulaireModifie = false;
+      majCompteurBio();
+      afficherProfil(false);
+      afficherToast(message, "Profil enregistré ✅", "succes", 2500);
+    } catch (erreur) {
+      afficherToast(message, messageErreurProfil(erreur), "erreur", 4500);
+    } finally {
+      activerBouton(bouton, true);
+    }
+  });
+
+  // --- Confidentialité : amis seulement (par défaut) ou tout le monde ---
+  document.querySelectorAll(".profil-choix").forEach((bouton) => {
+    bouton.addEventListener("click", async () => {
+      if (!utilisateurCourant || visibiliteEnCours) {
+        return;
+      }
+      const cible = bouton.getAttribute("data-visibilite");
+      if (!profil || profil.visibilite === cible) {
+        return;
+      }
+      const message = $("msg-profil");
+      viderMessage(message);
+      visibiliteEnCours = true;
+      document.querySelectorAll(".profil-choix").forEach((b) => {
+        b.disabled = true;
+      });
+      try {
+        const { data, error } = await supabase.rpc("maj_visibilite", { p_visibilite: cible });
+        if (error) {
+          throw error;
+        }
+        if (profil) {
+          profil.visibilite = data || cible;
+        }
+        majBoutonsVisibilite();
+        afficherToast(message, "Confidentialité enregistrée ✅", "succes", 2500);
+      } catch (erreur) {
+        afficherToast(message, messageErreurProfil(erreur), "erreur", 4500);
+        majBoutonsVisibilite();
+      } finally {
+        visibiliteEnCours = false;
+        document.querySelectorAll(".profil-choix").forEach((b) => {
+          b.disabled = false;
+        });
+      }
+    });
+  });
+
+  // --- Avatar : photo réduite en 256 x 256 dans l'appareil puis envoyée ---
+  $("btn-avatar").addEventListener("click", () => {
+    if (!utilisateurCourant || envoiAvatarEnCours) {
+      return;
+    }
+    $("fichier-avatar").value = "";
+    $("fichier-avatar").click();
+  });
+
+  // Réduit l'image choisie en carré 256 x 256 (webp si possible, sinon jpeg).
+  function compresserAvatar(fichier) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(fichier);
+      const image = new Image();
+      image.onload = () => {
+        try {
+          const largeur = image.naturalWidth || image.width;
+          const hauteur = image.naturalHeight || image.height;
+          const cote = Math.min(largeur, hauteur);
+          if (!cote) {
+            URL.revokeObjectURL(url);
+            reject(new Error("IMAGE_INVALIDE"));
+            return;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = TAILLE_AVATAR;
+          canvas.height = TAILLE_AVATAR;
+          const contexte = canvas.getContext("2d");
+          if (!contexte) {
+            URL.revokeObjectURL(url);
+            reject(new Error("IMAGE_INVALIDE"));
+            return;
+          }
+          contexte.imageSmoothingEnabled = true;
+          contexte.imageSmoothingQuality = "high";
+          const departX = (largeur - cote) / 2;
+          const departY = (hauteur - cote) / 2;
+          contexte.drawImage(image, departX, departY, cote, cote, 0, 0, TAILLE_AVATAR, TAILLE_AVATAR);
+          URL.revokeObjectURL(url);
+
+          let type = "image/webp";
+          try {
+            if (canvas.toDataURL("image/webp").indexOf("data:image/webp") !== 0) {
+              type = "image/jpeg";
+            }
+          } catch (erreur) {
+            type = "image/jpeg";
+          }
+          canvas.toBlob((blob) => {
+            if (blob) {
+              resolve(blob);
+            } else {
+              reject(new Error("IMAGE_INVALIDE"));
+            }
+          }, type, QUALITE_AVATAR);
+        } catch (erreur) {
+          URL.revokeObjectURL(url);
+          reject(new Error("IMAGE_INVALIDE"));
+        }
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("IMAGE_INVALIDE"));
+      };
+      image.src = url;
+    });
+  }
+
+  $("fichier-avatar").addEventListener("change", async () => {
+    const input = $("fichier-avatar");
+    const fichier = input.files && input.files[0];
+    input.value = "";
+    if (!fichier || !utilisateurCourant || envoiAvatarEnCours) {
+      return;
+    }
+
+    const message = $("msg-profil");
+    viderMessage(message);
+    if (!/^image\//i.test(fichier.type)) {
+      afficherToast(message, "Choisis une image (photo de ton téléphone ou de ton ordinateur).", "erreur", 4000);
+      return;
+    }
+    if (fichier.size > POIDS_MAX_SOURCE_AVATAR) {
+      afficherToast(message, "Image trop lourde (15 Mo maximum).", "erreur", 4000);
+      return;
+    }
+
+    envoiAvatarEnCours = true;
+    const bouton = $("btn-avatar");
+    bouton.disabled = true;
+    bouton.classList.add("envoi");
+    afficherToast(message, "Préparation de ta photo...", "", 60000);
+
+    try {
+      const blob = await compresserAvatar(fichier);
+      const extension = blob.type === "image/jpeg" ? "jpg" : "webp";
+      const chemin = utilisateurCourant.id + "/avatar." + extension;
+
+      const { error: erreurEnvoi } = await supabase.storage
+        .from("avatars")
+        .upload(chemin, blob, { contentType: blob.type, upsert: true, cacheControl: "3600" });
+      if (erreurEnvoi) {
+        throw erreurEnvoi;
+      }
+
+      const { data: donneesUrl } = supabase.storage.from("avatars").getPublicUrl(chemin);
+      const url = donneesUrl.publicUrl + "?v=" + Date.now();
+      const { data: urlEnregistree, error: erreurRpc } = await supabase.rpc("maj_mon_avatar", {
+        p_avatar_url: url
+      });
+      if (erreurRpc) {
+        throw erreurRpc;
+      }
+      if (profil) {
+        profil.avatar_url = urlEnregistree || url;
+        afficherProfil(false);
+      } else {
+        await chargerProfil(true);
+      }
+      afficherToast(message, "Photo de profil enregistrée ✅", "succes", 2500);
+    } catch (erreur) {
+      const code = erreur && erreur.message ? erreur.message : String(erreur || "");
+      if (code.indexOf("IMAGE_INVALIDE") !== -1) {
+        afficherToast(message, "Impossible de lire cette image. Essaie avec une autre photo.", "erreur", 4500);
+      } else if (/bucket|mime|size|exceeded|too large|payload/i.test(code)) {
+        afficherToast(message, "Photo refusée (format ou taille). Essaie une autre image.", "erreur", 4500);
+      } else {
+        afficherToast(message, messageErreurProfil(erreur), "erreur", 4500);
+      }
+    } finally {
+      envoiAvatarEnCours = false;
+      bouton.disabled = false;
+      bouton.classList.remove("envoi");
+    }
+  });
+
+  // « Voir mon dragon » ouvre l'onglet Flamme (la page du groupe).
+  $("btn-voir-dragon").addEventListener("click", () => {
+    choisirOnglet("flamme");
+  });
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
   function afficherSession(session) {
+    const etaitConnecte = !!(utilisateurCourant && session && session.user &&
+      utilisateurCourant.id === session.user.id);
     if (session && session.user) {
       utilisateurCourant = session.user;
       const meta = session.user.user_metadata || {};
@@ -1255,6 +1714,8 @@
       // Rouvre le dernier onglet utilisé, sinon Messages.
       choisirOnglet(lireOngletMemoire() || ONGLET_DEFAUT);
       chargerGroupe();
+      // Profil : premier chargement (ou changement de compte) = on remplit le formulaire.
+      chargerProfil(!etaitConnecte);
     } else {
       utilisateurCourant = null;
       groupeActuel = null;
@@ -1268,6 +1729,7 @@
       $("chat-saisie").style.overflowY = "";
       majCompteurChat();
       reinitialiserMascotte();
+      reinitialiserProfil();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
       oublierOnglet();
