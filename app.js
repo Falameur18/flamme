@@ -1714,6 +1714,10 @@
   let derniersResultatsAmis = [];
   let boutonRetraitArme = null;
   let minuteurRetrait = null;
+  let canalAmis = null;            // Écoute le temps réel des demandes et amitiés
+  let minuteurAmisTempsReel = null;
+  const DELAI_RAFRAICHISSEMENT_AMIS = 250;
+  const INTERVALLE_VERIF_AMIS = 20000;
 
   function donneesAmisVides() {
     return { demandes_recues: [], demandes_envoyees: [], amis: [], suggestions: [] };
@@ -2078,22 +2082,72 @@
     }, 3500);
   }
 
-  // Après une action : on recharge Amis, la recherche en cours et le profil (nombre d'amis).
-  async function rafraichirApresActionAmis() {
-    await chargerAmis(true);
+  // Recharge l'onglet Amis, la recherche en cours et le profil (nombre d'amis).
+  async function rafraichirAmisSilencieusement() {
     if (!utilisateurCourant) {
       return;
     }
-    const texte = $("amis-recherche").value.trim();
-    if (texte.length >= 2) {
-      await rechercherAmis(texte);
+    if (amisCharges) {
+      await chargerAmis(true);
+      if (!utilisateurCourant) {
+        return;
+      }
+      const texte = $("amis-recherche").value.trim();
+      if (texte.length >= 2) {
+        await rechercherAmis(texte);
+      }
     }
     if (profil) {
       chargerProfil(false);
     }
   }
 
+  // Après une action de ma part : même remise à jour complète.
+  async function rafraichirApresActionAmis() {
+    await rafraichirAmisSilencieusement();
+  }
+
+  // --- Temps réel : les demandes et amitiés des autres arrivent sans recharger la page ---
+  function abonnerAmis() {
+    desabonnerAmis();
+    if (!utilisateurCourant) {
+      return;
+    }
+    canalAmis = supabase
+      .channel("amis-" + utilisateurCourant.id)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "friendships" },
+        () => {
+          planifierRafraichissementAmis();
+        }
+      )
+      .subscribe();
+  }
+
+  function desabonnerAmis() {
+    clearTimeout(minuteurAmisTempsReel);
+    minuteurAmisTempsReel = null;
+    if (canalAmis) {
+      supabase.removeChannel(canalAmis);
+      canalAmis = null;
+    }
+  }
+
+  // Plusieurs changements d'un coup = un seul rechargement (250 ms après le dernier).
+  function planifierRafraichissementAmis() {
+    if (!utilisateurCourant) {
+      return;
+    }
+    clearTimeout(minuteurAmisTempsReel);
+    minuteurAmisTempsReel = setTimeout(() => {
+      minuteurAmisTempsReel = null;
+      rafraichirAmisSilencieusement();
+    }, DELAI_RAFRAICHISSEMENT_AMIS);
+  }
+
   function reinitialiserAmis() {
+    desabonnerAmis();
     clearTimeout(minuteurRechercheAmis);
     annulerConfirmationRetrait();
     jetonRechercheAmis += 1;
@@ -2227,6 +2281,36 @@
     }
   });
 
+  // Au retour dans l'app (onglet réaffiché, réseau revenu), on se remet à jour :
+  // le temps réel a pu manquer un changement pendant que l'app était en veille.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && utilisateurCourant && amisCharges) {
+      rafraichirAmisSilencieusement();
+    }
+  });
+
+  window.addEventListener("online", () => {
+    if (utilisateurCourant && amisCharges) {
+      rafraichirAmisSilencieusement();
+    }
+  });
+
+  // Filet de sécurité pendant que l'onglet Amis est ouvert : les suggestions
+  // dépendent aussi des amitiés entre d'autres personnes (que le temps réel
+  // ne peut pas nous envoyer). On vérifie doucement toutes les 20 secondes.
+  setInterval(() => {
+    if (
+      utilisateurCourant &&
+      ongletActif === "amis" &&
+      amisCharges &&
+      document.visibilityState === "visible" &&
+      !amisEnCours &&
+      !boutonRetraitArme
+    ) {
+      rafraichirAmisSilencieusement();
+    }
+  }, INTERVALLE_VERIF_AMIS);
+
   // =====================================================================
   // SESSION
   // =====================================================================
@@ -2244,9 +2328,10 @@
       viderMessage($("msg-copier"));
       viderMessage($("msg-flammer"));
       montrerEcran("connecte");
-      // Nouveau compte : on repart d'un onglet Amis vierge avant de rouvrir le dernier onglet.
+      // Nouveau compte : on repart d'un onglet Amis vierge et on écoute le temps réel.
       if (!etaitConnecte) {
         reinitialiserAmis();
+        abonnerAmis();
       }
       // Rouvre le dernier onglet utilisé, sinon Messages.
       choisirOnglet(lireOngletMemoire() || ONGLET_DEFAUT);
