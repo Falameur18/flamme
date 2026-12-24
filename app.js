@@ -3,6 +3,7 @@
 // Phase 2 : groupes de 4 (créer, code d'invitation, rejoindre, membres).
 // Bêta, étape 1 : barre des 4 onglets (Messages, Amis, Flamme, Profil), dernier onglet mémorisé.
 // Bêta, étape 2 : profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base).
+// Bêta, étape 3 : amis (recherche par pseudo, demandes, suggestions, liste et retrait).
 (function () {
   "use strict";
 
@@ -77,6 +78,7 @@
     if (nom !== "connecte") {
       document.body.classList.remove("dans-groupe");
       document.body.classList.remove("profil-ouvert");
+      document.body.classList.remove("amis-ouvert");
     }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
@@ -201,12 +203,17 @@
         bouton.removeAttribute("aria-current");
       }
     });
-    // Le thème sombre du profil ne s'applique que sur cet onglet.
+    // Thèmes sombres : un seul onglet à la fois (Profil ou Amis).
     document.body.classList.toggle("profil-ouvert", nom === "profil");
+    document.body.classList.toggle("amis-ouvert", nom === "amis");
     // Onglet Profil rouvert : on rafraîchit les statistiques réelles
     // (sans toucher au formulaire s'il est déjà chargé).
     if (nom === "profil" && utilisateurCourant && profil) {
       chargerProfil(false);
+    }
+    // Onglet Amis rouvert : on recharge demandes, suggestions et amis.
+    if (nom === "amis" && utilisateurCourant) {
+      chargerAmis(amisCharges);
     }
     window.scrollTo(0, 0);
   }
@@ -1695,6 +1702,616 @@
   });
 
   // =====================================================================
+  // AMIS (bêta, étape 3)
+  // =====================================================================
+
+  let amis = null;                 // Dernières données reçues de mes_amis()
+  let amisCharges = false;         // Vrai dès que l'onglet Amis a été chargé une fois
+  let amisEnCours = false;         // Une action Amis est en cours (évite les doubles clics)
+  let demandesOuvertes = null;     // null = automatique, true/false = choix de l'utilisateur
+  let minuteurRechercheAmis = null;
+  let jetonRechercheAmis = 0;      // Ignore les réponses d'une recherche dépassée
+  let derniersResultatsAmis = [];
+  let boutonRetraitArme = null;
+  let minuteurRetrait = null;
+  let canalAmis = null;            // Écoute le temps réel des demandes et amitiés
+  let minuteurAmisTempsReel = null;
+  const DELAI_RAFRAICHISSEMENT_AMIS = 250;
+  const INTERVALLE_VERIF_AMIS = 20000;
+
+  function donneesAmisVides() {
+    return { demandes_recues: [], demandes_envoyees: [], amis: [], suggestions: [] };
+  }
+
+  // Traduit les erreurs des fonctions Amis en messages clairs.
+  function messageErreurAmis(erreur) {
+    const texte = erreur && erreur.message ? erreur.message : "";
+    if (texte.indexOf("PSEUDO_INTROUVABLE") !== -1) return "Ce pseudo n'existe pas.";
+    if (texte.indexOf("SOI_MEME") !== -1) return "Tu ne peux pas t'ajouter toi-même.";
+    if (texte.indexOf("DEJA_AMIS") !== -1) return "Vous êtes déjà amis.";
+    if (texte.indexOf("DEMANDE_DEJA_ENVOYEE") !== -1) return "Une demande est déjà partie vers ce pseudo.";
+    if (texte.indexOf("DEMANDE_DEJA_RECUE") !== -1) return "Cette personne t'a déjà envoyé une demande.";
+    if (texte.indexOf("DEMANDE_DEJA_TRAITEE") !== -1) return "Cette demande a déjà été traitée.";
+    if (texte.indexOf("DEMANDE_INTROUVABLE") !== -1) return "Cette demande n'existe plus.";
+    if (texte.indexOf("AMI_INTROUVABLE") !== -1) return "Cette personne n'est plus dans ta liste d'amis.";
+    if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
+    return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
+  }
+
+  function toastAmis(texte, type, duree) {
+    afficherToast($("msg-amis"), texte, type, duree || 3000);
+  }
+
+  async function appelAmis(nom, params) {
+    const { data, error } = await supabase.rpc(nom, params || {});
+    if (error) {
+      throw error;
+    }
+    return data;
+  }
+
+  // Date simple au format jj/mm/aaaa (convention de l'app).
+  function formatDateFr(valeur) {
+    const date = valeur ? new Date(valeur) : null;
+    if (!date || isNaN(date.getTime())) {
+      return "";
+    }
+    return deuxChiffres(date.getDate()) + "/" + deuxChiffres(date.getMonth() + 1) + "/" + date.getFullYear();
+  }
+
+  // Avatar rond : photo de profil si elle existe, sinon l'initiale du pseudo.
+  function creerAvatarAmis(pseudo, avatarUrl) {
+    const enveloppe = document.createElement("span");
+    enveloppe.className = "amis-avatar";
+    if (avatarUrl) {
+      const image = document.createElement("img");
+      image.className = "amis-avatar-image";
+      image.src = avatarUrl;
+      image.alt = "Photo de profil de " + (pseudo || "?");
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.addEventListener("error", () => {
+        const initiale = document.createElement("span");
+        initiale.className = "amis-avatar-initiale";
+        initiale.textContent = initialeAvatar(pseudo);
+        enveloppe.replaceChildren(initiale);
+      });
+      enveloppe.appendChild(image);
+    } else {
+      const initiale = document.createElement("span");
+      initiale.className = "amis-avatar-initiale";
+      initiale.textContent = initialeAvatar(pseudo);
+      enveloppe.appendChild(initiale);
+    }
+    return enveloppe;
+  }
+
+  function creerBoutonAmis(texte, action, classes, infos) {
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "amis-btn " + classes;
+    bouton.textContent = texte;
+    bouton.setAttribute("data-action-amis", action);
+    Object.keys(infos || {}).forEach((cle) => {
+      bouton.dataset[cle] = infos[cle];
+    });
+    return bouton;
+  }
+
+  // Une ligne : avatar + @pseudo (+ petite ligne d'info) + état et/ou boutons.
+  function creerLigneAmi(personne, options) {
+    const ligne = document.createElement("li");
+    ligne.className = "amis-ligne";
+    ligne.appendChild(creerAvatarAmis(personne.pseudo, personne.avatar_url));
+
+    const infos = document.createElement("div");
+    infos.className = "amis-ligne-infos";
+    const pseudo = document.createElement("span");
+    pseudo.className = "amis-ligne-pseudo";
+    pseudo.textContent = "@" + personne.pseudo;
+    infos.appendChild(pseudo);
+    if (options.sous) {
+      const sous = document.createElement("span");
+      sous.className = "amis-ligne-sous";
+      sous.textContent = options.sous;
+      infos.appendChild(sous);
+    }
+    ligne.appendChild(infos);
+
+    const actions = document.createElement("div");
+    actions.className = "amis-ligne-actions";
+    if (options.etat) {
+      const etat = document.createElement("span");
+      etat.className = "amis-ligne-etat";
+      etat.textContent = options.etat;
+      actions.appendChild(etat);
+    }
+    (options.actions || []).forEach((bouton) => actions.appendChild(bouton));
+    ligne.appendChild(actions);
+    return ligne;
+  }
+
+  // --- Bannière des demandes (reçues + envoyées) ---
+  function afficherDemandesAmis() {
+    const recues = (amis && amis.demandes_recues) || [];
+    const envoyees = (amis && amis.demandes_envoyees) || [];
+    const total = recues.length + envoyees.length;
+
+    let compteur = "Aucune demande en attente";
+    if (recues.length && envoyees.length) {
+      compteur = recues.length + (recues.length > 1 ? " demandes reçues" : " demande reçue") +
+        " · " + envoyees.length + (envoyees.length > 1 ? " envoyées" : " envoyée");
+    } else if (recues.length) {
+      compteur = recues.length + (recues.length > 1 ? " demandes reçues" : " demande reçue");
+    } else if (envoyees.length) {
+      compteur = envoyees.length + (envoyees.length > 1 ? " demandes envoyées" : " demande envoyée");
+    }
+    $("amis-demandes-compteur").textContent = compteur;
+
+    // Par défaut, on montre tout de suite les demandes reçues (il faut y répondre).
+    const ouvert = demandesOuvertes === null ? recues.length > 0 : demandesOuvertes;
+    const bouton = $("btn-voir-demandes");
+    bouton.classList.toggle("cache", total === 0);
+    bouton.setAttribute("aria-expanded", ouvert ? "true" : "false");
+    bouton.textContent = ouvert ? "Réduire ‹" : "Voir tout ›";
+
+    $("amis-demandes-liste").classList.toggle("cache", total === 0 || !ouvert);
+    $("amis-demandes-recues-bloc").classList.toggle("cache", recues.length === 0);
+    $("amis-demandes-envoyees-bloc").classList.toggle("cache", envoyees.length === 0);
+
+    const ulRecues = $("amis-demandes-recues");
+    ulRecues.replaceChildren();
+    recues.forEach((demande) => {
+      const date = formatDateFr(demande.created_at);
+      ulRecues.appendChild(creerLigneAmi(demande, {
+        sous: date ? "Demande du " + date : "",
+        actions: [
+          creerBoutonAmis("Accepter", "repondre", "amis-btn-accepter", { demandeId: demande.id, accepter: "true" }),
+          creerBoutonAmis("Refuser", "repondre", "amis-btn-refuser", { demandeId: demande.id, accepter: "false" })
+        ]
+      }));
+    });
+
+    const ulEnvoyees = $("amis-demandes-envoyees");
+    ulEnvoyees.replaceChildren();
+    envoyees.forEach((demande) => {
+      const date = formatDateFr(demande.created_at);
+      ulEnvoyees.appendChild(creerLigneAmi(demande, {
+        sous: date ? "Envoyée le " + date : "",
+        actions: [
+          creerBoutonAmis("Annuler", "annuler", "amis-btn-annuler", { demandeId: demande.id })
+        ]
+      }));
+    });
+  }
+
+  // --- Suggestions : uniquement des personnes avec au moins 1 ami en commun ---
+  function afficherSuggestionsAmis() {
+    const conteneur = $("amis-suggestions");
+    const suggestions = (amis && amis.suggestions) || [];
+    conteneur.replaceChildren();
+
+    suggestions.forEach((suggestion) => {
+      const carte = document.createElement("div");
+      carte.className = "amis-suggestion";
+      carte.appendChild(creerAvatarAmis(suggestion.pseudo, suggestion.avatar_url));
+
+      const pseudo = document.createElement("span");
+      pseudo.className = "amis-suggestion-pseudo";
+      pseudo.textContent = "@" + suggestion.pseudo;
+      carte.appendChild(pseudo);
+
+      const communs = document.createElement("span");
+      communs.className = "amis-suggestion-communs";
+      const nombre = Number(suggestion.amis_en_commun) || 0;
+      communs.textContent = nombre + (nombre > 1 ? " amis en commun" : " ami en commun");
+      carte.appendChild(communs);
+
+      carte.appendChild(creerBoutonAmis("Ajouter", "envoyer", "amis-btn-ajouter", { pseudo: suggestion.pseudo }));
+      conteneur.appendChild(carte);
+    });
+
+    conteneur.classList.toggle("cache", suggestions.length === 0);
+    $("amis-suggestions-vide").classList.toggle("cache", suggestions.length > 0);
+  }
+
+  // --- Mes amis (avec retrait en deux clics : « Retirer » puis « Sûr ? ») ---
+  function afficherListeAmis() {
+    annulerConfirmationRetrait();
+    const ul = $("amis-liste");
+    const liste = (amis && amis.amis) || [];
+    ul.replaceChildren();
+
+    liste.forEach((ami) => {
+      const depuis = formatDateFr(ami.depuis);
+      const bouton = creerBoutonAmis("Retirer", "retirer", "amis-btn-retirer", { pseudo: ami.pseudo });
+      bouton.setAttribute("aria-label", "Retirer @" + ami.pseudo + " de mes amis");
+      ul.appendChild(creerLigneAmi(ami, {
+        sous: depuis ? "Ami depuis le " + depuis : "",
+        actions: [bouton]
+      }));
+    });
+
+    $("amis-nb-amis").textContent = String(liste.length);
+    ul.classList.toggle("cache", liste.length === 0);
+    $("amis-liste-vide").classList.toggle("cache", liste.length > 0);
+  }
+
+  function afficherAmis() {
+    $("amis-chargement").classList.toggle("cache", amisCharges);
+    afficherDemandesAmis();
+    afficherSuggestionsAmis();
+    afficherListeAmis();
+  }
+
+  // Charge (ou recharge) tout l'onglet Amis depuis le serveur.
+  async function chargerAmis(silencieux) {
+    if (!utilisateurCourant) {
+      return;
+    }
+    const uid = utilisateurCourant.id;
+    try {
+      const data = await appelAmis("mes_amis");
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      amis = data || donneesAmisVides();
+      amisCharges = true;
+      afficherAmis();
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      if (!amis) {
+        amis = donneesAmisVides();
+      }
+      amisCharges = true;
+      afficherAmis();
+      toastAmis(messageErreurAmis(erreur), "erreur", 4500);
+    }
+  }
+
+  // --- Recherche par pseudo (pseudo + avatar seulement) ---
+  function masquerResultatsAmis() {
+    jetonRechercheAmis += 1;
+    derniersResultatsAmis = [];
+    $("bloc-resultats-recherche").classList.add("cache");
+    $("amis-resultats").replaceChildren();
+    $("amis-recherche-vide").classList.add("cache");
+  }
+
+  function afficherResultatsAmis() {
+    const ul = $("amis-resultats");
+    const vide = $("amis-recherche-vide");
+    ul.replaceChildren();
+    $("bloc-resultats-recherche").classList.remove("cache");
+
+    if (derniersResultatsAmis.length === 0) {
+      vide.textContent = "Aucun compte trouvé pour ce pseudo.";
+      vide.classList.remove("cache");
+      return;
+    }
+    vide.classList.add("cache");
+
+    derniersResultatsAmis.forEach((resultat) => {
+      const options = { actions: [] };
+      if (resultat.relation === "amis") {
+        options.etat = "Ami ✓";
+      } else if (resultat.relation === "demande_envoyee") {
+        options.etat = "Demande envoyée";
+      } else if (resultat.relation === "demande_recue") {
+        options.sous = "Te demande en ami";
+        if (resultat.demande_id) {
+          options.actions.push(
+            creerBoutonAmis("Accepter", "repondre", "amis-btn-accepter", { demandeId: resultat.demande_id, accepter: "true" }),
+            creerBoutonAmis("Refuser", "repondre", "amis-btn-refuser", { demandeId: resultat.demande_id, accepter: "false" })
+          );
+        }
+      } else {
+        options.actions.push(creerBoutonAmis("Ajouter", "envoyer", "amis-btn-ajouter", { pseudo: resultat.pseudo }));
+      }
+      ul.appendChild(creerLigneAmi(resultat, options));
+    });
+  }
+
+  async function rechercherAmis(texte) {
+    if (!utilisateurCourant) {
+      return;
+    }
+    const uid = utilisateurCourant.id;
+    const texteCherche = (texte !== undefined ? texte : $("amis-recherche").value).trim();
+    if (texteCherche.length < 2) {
+      masquerResultatsAmis();
+      return;
+    }
+    const jeton = ++jetonRechercheAmis;
+    try {
+      const data = await appelAmis("rechercher_personnes", { p_recherche: texteCherche });
+      if (!utilisateurCourant || utilisateurCourant.id !== uid || jeton !== jetonRechercheAmis) {
+        return;
+      }
+      derniersResultatsAmis = Array.isArray(data) ? data : [];
+      afficherResultatsAmis();
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid || jeton !== jetonRechercheAmis) {
+        return;
+      }
+      derniersResultatsAmis = [];
+      $("amis-resultats").replaceChildren();
+      $("bloc-resultats-recherche").classList.remove("cache");
+      const vide = $("amis-recherche-vide");
+      vide.textContent = "Recherche impossible pour le moment. Vérifie ta connexion et réessaie.";
+      vide.classList.remove("cache");
+    }
+  }
+
+  function planifierRechercheAmis() {
+    clearTimeout(minuteurRechercheAmis);
+    const valeur = $("amis-recherche").value;
+    $("btn-effacer-recherche").classList.toggle("cache", valeur.length === 0);
+    const texte = valeur.trim();
+    if (texte.length < 2) {
+      masquerResultatsAmis();
+      return;
+    }
+    minuteurRechercheAmis = setTimeout(() => {
+      rechercherAmis(texte);
+    }, 300);
+  }
+
+  // --- Confirmation du retrait d'un ami (deux clics sur le même bouton) ---
+  function annulerConfirmationRetrait() {
+    clearTimeout(minuteurRetrait);
+    minuteurRetrait = null;
+    if (boutonRetraitArme) {
+      boutonRetraitArme.classList.remove("confirmer");
+      boutonRetraitArme.textContent = "Retirer";
+      boutonRetraitArme.setAttribute("aria-label", "Retirer @" + (boutonRetraitArme.dataset.pseudo || "") + " de mes amis");
+      boutonRetraitArme = null;
+    }
+  }
+
+  function armerConfirmationRetrait(bouton) {
+    annulerConfirmationRetrait();
+    boutonRetraitArme = bouton;
+    bouton.classList.add("confirmer");
+    bouton.textContent = "Sûr ?";
+    bouton.setAttribute("aria-label", "Confirmer le retrait de @" + (bouton.dataset.pseudo || "") + " de mes amis");
+    minuteurRetrait = setTimeout(() => {
+      annulerConfirmationRetrait();
+    }, 3500);
+  }
+
+  // Recharge l'onglet Amis, la recherche en cours et le profil (nombre d'amis).
+  async function rafraichirAmisSilencieusement() {
+    if (!utilisateurCourant) {
+      return;
+    }
+    if (amisCharges) {
+      await chargerAmis(true);
+      if (!utilisateurCourant) {
+        return;
+      }
+      const texte = $("amis-recherche").value.trim();
+      if (texte.length >= 2) {
+        await rechercherAmis(texte);
+      }
+    }
+    if (profil) {
+      chargerProfil(false);
+    }
+  }
+
+  // Après une action de ma part : même remise à jour complète.
+  async function rafraichirApresActionAmis() {
+    await rafraichirAmisSilencieusement();
+  }
+
+  // --- Temps réel : les demandes et amitiés des autres arrivent sans recharger la page ---
+  function abonnerAmis() {
+    desabonnerAmis();
+    if (!utilisateurCourant) {
+      return;
+    }
+    canalAmis = supabase
+      .channel("amis-" + utilisateurCourant.id)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "friendships" },
+        () => {
+          planifierRafraichissementAmis();
+        }
+      )
+      .subscribe();
+  }
+
+  function desabonnerAmis() {
+    clearTimeout(minuteurAmisTempsReel);
+    minuteurAmisTempsReel = null;
+    if (canalAmis) {
+      supabase.removeChannel(canalAmis);
+      canalAmis = null;
+    }
+  }
+
+  // Plusieurs changements d'un coup = un seul rechargement (250 ms après le dernier).
+  function planifierRafraichissementAmis() {
+    if (!utilisateurCourant) {
+      return;
+    }
+    clearTimeout(minuteurAmisTempsReel);
+    minuteurAmisTempsReel = setTimeout(() => {
+      minuteurAmisTempsReel = null;
+      rafraichirAmisSilencieusement();
+    }, DELAI_RAFRAICHISSEMENT_AMIS);
+  }
+
+  function reinitialiserAmis() {
+    desabonnerAmis();
+    clearTimeout(minuteurRechercheAmis);
+    annulerConfirmationRetrait();
+    jetonRechercheAmis += 1;
+    amis = null;
+    amisCharges = false;
+    amisEnCours = false;
+    demandesOuvertes = null;
+    derniersResultatsAmis = [];
+
+    viderMessage($("msg-amis"));
+    $("amis-recherche").value = "";
+    $("btn-effacer-recherche").classList.add("cache");
+    $("bloc-resultats-recherche").classList.add("cache");
+    $("amis-resultats").replaceChildren();
+    $("amis-recherche-vide").classList.add("cache");
+    $("amis-chargement").classList.remove("cache");
+
+    $("amis-demandes-compteur").textContent = "Aucune demande en attente";
+    $("btn-voir-demandes").classList.add("cache");
+    $("btn-voir-demandes").setAttribute("aria-expanded", "false");
+    $("amis-demandes-liste").classList.add("cache");
+    $("amis-demandes-recues").replaceChildren();
+    $("amis-demandes-envoyees").replaceChildren();
+
+    $("amis-suggestions").replaceChildren();
+    $("amis-suggestions").classList.remove("cache");
+    $("amis-suggestions-vide").classList.add("cache");
+    $("amis-liste").replaceChildren();
+    $("amis-liste").classList.remove("cache");
+    $("amis-liste-vide").classList.add("cache");
+    $("amis-nb-amis").textContent = "0";
+  }
+
+  // --- Événements de l'onglet Amis ---
+  $("amis-recherche").addEventListener("input", planifierRechercheAmis);
+
+  $("amis-recherche").addEventListener("keydown", (evenement) => {
+    if (evenement.key !== "Enter") {
+      return;
+    }
+    evenement.preventDefault();
+    clearTimeout(minuteurRechercheAmis);
+    const texte = $("amis-recherche").value.trim();
+    if (texte.length >= 2) {
+      rechercherAmis(texte);
+    }
+    $("amis-recherche").blur();
+  });
+
+  $("btn-effacer-recherche").addEventListener("click", () => {
+    clearTimeout(minuteurRechercheAmis);
+    $("amis-recherche").value = "";
+    $("btn-effacer-recherche").classList.add("cache");
+    masquerResultatsAmis();
+    $("amis-recherche").focus();
+  });
+
+  $("btn-voir-demandes").addEventListener("click", () => {
+    const ouverte = !$("amis-demandes-liste").classList.contains("cache");
+    demandesOuvertes = !ouverte;
+    afficherDemandesAmis();
+  });
+
+  // Tous les boutons d'action (Ajouter, Accepter, Refuser, Annuler, Retirer)
+  // passent par un seul écouteur, grâce à data-action-amis.
+  $("onglet-amis").addEventListener("click", async (evenement) => {
+    const bouton = evenement.target.closest("[data-action-amis]");
+    const action = bouton ? bouton.getAttribute("data-action-amis") : null;
+
+    // Un clic ailleurs annule une confirmation de retrait en attente.
+    if (action !== "retirer") {
+      annulerConfirmationRetrait();
+    }
+    if (!bouton || !utilisateurCourant || amisEnCours) {
+      return;
+    }
+    // Premier clic sur « Retirer » : on demande confirmation, sans appeler le serveur.
+    if (action === "retirer" && !bouton.classList.contains("confirmer")) {
+      armerConfirmationRetrait(bouton);
+      return;
+    }
+
+    const uid = utilisateurCourant.id;
+    const ligne = bouton.closest(".amis-ligne, .amis-suggestion");
+    const boutonsLigne = ligne ? ligne.querySelectorAll("button") : [bouton];
+    boutonsLigne.forEach((b) => {
+      b.disabled = true;
+    });
+
+    amisEnCours = true;
+    try {
+      if (action === "envoyer") {
+        const pseudo = bouton.dataset.pseudo || "";
+        await appelAmis("envoyer_demande_ami", { p_pseudo: pseudo });
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        toastAmis("Demande envoyée à @" + pseudo + " ✅", "succes", 3000);
+        await rafraichirApresActionAmis();
+      } else if (action === "repondre") {
+        const accepter = bouton.dataset.accepter === "true";
+        await appelAmis("repondre_demande_ami", { p_demande_id: bouton.dataset.demandeId, p_accepter: accepter });
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        toastAmis(accepter ? "Vous êtes maintenant amis ✅" : "Demande refusée.", accepter ? "succes" : "", 3000);
+        await rafraichirApresActionAmis();
+      } else if (action === "annuler") {
+        await appelAmis("annuler_demande_ami", { p_demande_id: bouton.dataset.demandeId });
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        toastAmis("Demande annulée.", "", 2500);
+        await rafraichirApresActionAmis();
+      } else if (action === "retirer") {
+        const pseudo = bouton.dataset.pseudo || "";
+        annulerConfirmationRetrait();
+        await appelAmis("retirer_ami", { p_pseudo: pseudo });
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        toastAmis("@" + pseudo + " a été retiré de tes amis.", "", 3000);
+        await rafraichirApresActionAmis();
+      }
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+      toastAmis(messageErreurAmis(erreur), "erreur", 4500);
+      if (action === "retirer") {
+        annulerConfirmationRetrait();
+      }
+      // Le serveur a peut-être refusé parce que la situation avait déjà changé :
+      // on recharge pour afficher l'état réel.
+      await rafraichirApresActionAmis();
+    } finally {
+      amisEnCours = false;
+      boutonsLigne.forEach((b) => {
+        b.disabled = false;
+      });
+    }
+  });
+
+  // Au retour dans l'app (onglet réaffiché, réseau revenu), on se remet à jour :
+  // le temps réel a pu manquer un changement pendant que l'app était en veille.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && utilisateurCourant && amisCharges) {
+      rafraichirAmisSilencieusement();
+    }
+  });
+
+  window.addEventListener("online", () => {
+    if (utilisateurCourant && amisCharges) {
+      rafraichirAmisSilencieusement();
+    }
+  });
+
+  // Filet de sécurité pendant que l'onglet Amis est ouvert : les suggestions
+  // dépendent aussi des amitiés entre d'autres personnes (que le temps réel
+  // ne peut pas nous envoyer). On vérifie doucement toutes les 20 secondes.
+  setInterval(() => {
+    if (
+      utilisateurCourant &&
+      ongletActif === "amis" &&
+      amisCharges &&
+      document.visibilityState === "visible" &&
+      !amisEnCours &&
+      !boutonRetraitArme
+    ) {
+      rafraichirAmisSilencieusement();
+    }
+  }, INTERVALLE_VERIF_AMIS);
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -1711,6 +2328,11 @@
       viderMessage($("msg-copier"));
       viderMessage($("msg-flammer"));
       montrerEcran("connecte");
+      // Nouveau compte : on repart d'un onglet Amis vierge et on écoute le temps réel.
+      if (!etaitConnecte) {
+        reinitialiserAmis();
+        abonnerAmis();
+      }
       // Rouvre le dernier onglet utilisé, sinon Messages.
       choisirOnglet(lireOngletMemoire() || ONGLET_DEFAUT);
       chargerGroupe();
@@ -1730,6 +2352,7 @@
       majCompteurChat();
       reinitialiserMascotte();
       reinitialiserProfil();
+      reinitialiserAmis();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
       oublierOnglet();
