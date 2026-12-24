@@ -73,11 +73,70 @@
           <p class="bientot-texte">Bientôt : tes discussions privées et le chat de tes groupes, ici.</p>
         </section>
 
-        <!-- Onglet Amis -->
-        <section id="onglet-amis" class="panneau panneau-bientot cache" aria-label="Amis">
-          <span class="bientot-icone" aria-hidden="true">👥</span>
-          <h3>Amis</h3>
-          <p class="bientot-texte">Bientôt : retrouve tes potes, tes demandes d'amis et leurs stories.</p>
+        <!-- Onglet Amis (thème sombre fidèle à la maquette) -->
+        <section id="onglet-amis" class="panneau panneau-amis cache" aria-label="Amis">
+          <div class="amis-entete">
+            <span class="amis-logo" aria-hidden="true">🔥</span>
+            <h3 class="amis-titre">Amis</h3>
+          </div>
+
+          <!-- Recherche par pseudo (pseudo + avatar seulement) -->
+          <div class="amis-recherche">
+            <span class="amis-recherche-icone" aria-hidden="true">🔍</span>
+            <input id="amis-recherche" type="search" placeholder="Rechercher un pseudo..." aria-label="Rechercher un pseudo"
+                   maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+            <button id="btn-effacer-recherche" class="amis-recherche-effacer cache" type="button" aria-label="Effacer la recherche">✕</button>
+          </div>
+
+          <p id="amis-chargement" class="amis-vide amis-chargement" role="status">Chargement de tes amis…</p>
+
+          <section id="bloc-resultats-recherche" class="amis-section cache" aria-label="Résultats de la recherche">
+            <div class="amis-section-entete">
+              <h4 class="amis-section-titre">Résultats</h4>
+            </div>
+            <ul id="amis-resultats" class="amis-liste"></ul>
+            <p id="amis-recherche-vide" class="amis-vide cache">Aucun compte trouvé pour ce pseudo.</p>
+          </section>
+
+          <!-- Demandes d'amitié : reçues et envoyées -->
+          <section id="amis-demandes" class="amis-demandes" aria-label="Demandes d'amitié">
+            <div class="amis-demandes-entete">
+              <span class="amis-demandes-icone" aria-hidden="true">👤</span>
+              <div class="amis-demandes-textes">
+                <p class="amis-demandes-titre">Demandes d'amitié</p>
+                <p id="amis-demandes-compteur" class="amis-demandes-sous">Aucune demande en attente</p>
+              </div>
+              <button id="btn-voir-demandes" class="amis-demandes-bouton cache" type="button" aria-expanded="false" aria-controls="amis-demandes-liste">Voir tout <span aria-hidden="true">›</span></button>
+            </div>
+            <div id="amis-demandes-liste" class="amis-demandes-liste cache">
+              <div id="amis-demandes-recues-bloc">
+                <p class="amis-sous-titre">Reçues</p>
+                <ul id="amis-demandes-recues" class="amis-liste"></ul>
+              </div>
+              <div id="amis-demandes-envoyees-bloc">
+                <p class="amis-sous-titre">Envoyées</p>
+                <ul id="amis-demandes-envoyees" class="amis-liste"></ul>
+              </div>
+            </div>
+          </section>
+
+          <!-- Suggestions : personnes avec au moins 1 ami en commun -->
+          <section class="amis-section" aria-labelledby="amis-suggestions-titre">
+            <div class="amis-section-entete">
+              <h4 class="amis-section-titre" id="amis-suggestions-titre"><span aria-hidden="true">✨</span> Suggestions pour toi</h4>
+            </div>
+            <div id="amis-suggestions" class="amis-suggestions"></div>
+            <p id="amis-suggestions-vide" class="amis-vide cache">Ajoute des amis pour découvrir ici les personnes qui ont des amis en commun avec toi.</p>
+          </section>
+
+          <!-- Liste de mes amis -->
+          <section class="amis-section" aria-labelledby="amis-liste-titre">
+            <div class="amis-section-entete">
+              <h4 class="amis-section-titre" id="amis-liste-titre"><span aria-hidden="true">👥</span> Mes amis (<span id="amis-nb-amis">0</span>)</h4>
+            </div>
+            <ul id="amis-liste" class="amis-liste amis-liste-amis"></ul>
+            <p id="amis-liste-vide" class="amis-vide cache">Aucun ami pour l'instant. Cherche un pseudo ou ajoute une suggestion.</p>
+          </section>
         </section>
 
         <!-- Onglet Flamme -->
@@ -262,6 +321,8 @@
 
       <!-- Confirmation du profil (pastille flottante au-dessus de la barre) -->
       <p id="msg-profil" class="message profil-toast" role="status" aria-live="polite"></p>
+      <!-- Confirmation des actions Amis (pastille flottante au-dessus de la barre) -->
+      <p id="msg-amis" class="message amis-toast" role="status" aria-live="polite"></p>
 
       <!-- Barre des 4 onglets principaux -->
       <nav class="barre-onglets" aria-label="Onglets principaux">
