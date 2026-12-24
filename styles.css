@@ -3033,8 +3033,9 @@ body.amis-ouvert .panneau-amis::-webkit-scrollbar-thumb {
 
 .amis-ligne {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   min-width: 0;
   padding: 9px 10px;
   border-radius: 16px;
@@ -3043,8 +3044,10 @@ body.amis-ouvert .panneau-amis::-webkit-scrollbar-thumb {
   box-shadow: 0 6px 16px rgba(4, 2, 12, 0.25);
 }
 
+/* Si la ligne est trop étroite (petit téléphone), les boutons passent
+   d'eux-mêmes sur une deuxième ligne au lieu d'écraser le pseudo. */
 .amis-ligne-infos {
-  flex: 1 1 auto;
+  flex: 1 1 120px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -3073,6 +3076,7 @@ body.amis-ouvert .panneau-amis::-webkit-scrollbar-thumb {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
 .amis-ligne-etat {
