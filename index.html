@@ -315,6 +315,13 @@
             </div>
           </section>
 
+          <!-- Comptes bloqués (bêta, étape 4) -->
+          <section class="profil-carte profil-bloques" aria-labelledby="profil-bloques-titre">
+            <h3 class="profil-carte-titre" id="profil-bloques-titre">🚫 Comptes bloqués</h3>
+            <p id="profil-bloques-vide" class="profil-carte-aide">Chargement des comptes bloqués…</p>
+            <ul id="profil-bloques-liste" class="profil-bloques-liste cache"></ul>
+          </section>
+
           <button id="btn-deconnexion" class="btn btn-deconnexion" type="button">Se déconnecter</button>
         </section>
       </div>
@@ -346,6 +353,11 @@
     </section>
 
   </main>
+
+  <!-- Menu d'actions Amis : Signaler / Bloquer (bêta, étape 4) -->
+  <div id="amis-dialogue" class="amis-dialogue-fond cache">
+    <div id="amis-dialogue-cadre" class="amis-dialogue" role="dialog" aria-modal="true" aria-labelledby="amis-dialogue-titre"></div>
+  </div>
 
   <!-- Chat du groupe : conversation plein écran (thème sombre aux couleurs de Flamme) -->
   <div id="ecran-chat" class="chat-plein cache" role="dialog" aria-modal="true" aria-labelledby="chat-nom-groupe">

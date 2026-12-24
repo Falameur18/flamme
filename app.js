@@ -4,6 +4,7 @@
 // Bêta, étape 1 : barre des 4 onglets (Messages, Amis, Flamme, Profil), dernier onglet mémorisé.
 // Bêta, étape 2 : profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base).
 // Bêta, étape 3 : amis (recherche par pseudo, demandes, suggestions, liste et retrait).
+// Bêta, étape 4 : bloquer et signaler (depuis l'onglet Amis, blocages listés dans le Profil).
 (function () {
   "use strict";
 
@@ -207,9 +208,12 @@
     document.body.classList.toggle("profil-ouvert", nom === "profil");
     document.body.classList.toggle("amis-ouvert", nom === "amis");
     // Onglet Profil rouvert : on rafraîchit les statistiques réelles
-    // (sans toucher au formulaire s'il est déjà chargé).
-    if (nom === "profil" && utilisateurCourant && profil) {
-      chargerProfil(false);
+    // (sans toucher au formulaire s'il est déjà chargé) et les comptes bloqués.
+    if (nom === "profil" && utilisateurCourant) {
+      if (profil) {
+        chargerProfil(false);
+      }
+      chargerBloques();
     }
     // Onglet Amis rouvert : on recharge demandes, suggestions et amis.
     if (nom === "amis" && utilisateurCourant) {
@@ -1461,6 +1465,7 @@
     });
     afficherDragonProfil(0);
     majBoutonsVisibilite();
+    reinitialiserBloques();
   }
 
   // --- Enregistrer le nom affiché et la bio ---
@@ -1719,6 +1724,20 @@
   const DELAI_RAFRAICHISSEMENT_AMIS = 250;
   const INTERVALLE_VERIF_AMIS = 20000;
 
+  // Bloquer / signaler (bêta, étape 4)
+  let dialogueAmis = null;         // Dialogue ouvert : menu, blocage ou signalement
+  let bloques = null;              // Comptes bloqués affichés dans le Profil
+  let bloquesCharges = false;
+  let bloquesErreur = false;
+  let deblocageEnCours = false;
+  const MOTIFS_SIGNALEMENT = [
+    "Harcèlement ou insultes",
+    "Contenu inapproprié",
+    "Spam ou arnaque",
+    "Usurpation d'identité",
+    "Autre"
+  ];
+
   function donneesAmisVides() {
     return { demandes_recues: [], demandes_envoyees: [], amis: [], suggestions: [] };
   }
@@ -1734,6 +1753,10 @@
     if (texte.indexOf("DEMANDE_DEJA_TRAITEE") !== -1) return "Cette demande a déjà été traitée.";
     if (texte.indexOf("DEMANDE_INTROUVABLE") !== -1) return "Cette demande n'existe plus.";
     if (texte.indexOf("AMI_INTROUVABLE") !== -1) return "Cette personne n'est plus dans ta liste d'amis.";
+    if (texte.indexOf("BLOQUE_INTROUVABLE") !== -1) return "Ce compte n'est plus dans ta liste de comptes bloqués.";
+    if (texte.indexOf("BLOQUAGE") !== -1) return "Impossible : un blocage est en place entre vous.";
+    if (texte.indexOf("MOTIF_INVALIDE") !== -1) return "Choisis un motif pour ton signalement.";
+    if (texte.indexOf("DEJA_SIGNALE") !== -1) return "Tu as déjà signalé cette personne pour ce motif.";
     if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
     return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
   }
@@ -1798,6 +1821,18 @@
     return bouton;
   }
 
+  // Petit bouton « ⋯ » qui ouvre le menu Signaler / Bloquer sur une personne.
+  function creerBoutonMenuPersonne(personne, classeEnPlus) {
+    const bouton = creerBoutonAmis("⋯", "menu", "amis-btn-menu" + (classeEnPlus ? " " + classeEnPlus : ""), {
+      pseudo: personne.pseudo,
+      avatarUrl: personne.avatar_url || ""
+    });
+    bouton.setAttribute("aria-label", "Actions pour @" + personne.pseudo);
+    bouton.setAttribute("aria-haspopup", "dialog");
+    bouton.title = "Actions";
+    return bouton;
+  }
+
   // Une ligne : avatar + @pseudo (+ petite ligne d'info) + état et/ou boutons.
   function creerLigneAmi(personne, options) {
     const ligne = document.createElement("li");
@@ -1827,6 +1862,9 @@
       actions.appendChild(etat);
     }
     (options.actions || []).forEach((bouton) => actions.appendChild(bouton));
+    if (personne.pseudo) {
+      actions.appendChild(creerBoutonMenuPersonne(personne));
+    }
     ligne.appendChild(actions);
     return ligne;
   }
@@ -1908,6 +1946,7 @@
       carte.appendChild(communs);
 
       carte.appendChild(creerBoutonAmis("Ajouter", "envoyer", "amis-btn-ajouter", { pseudo: suggestion.pseudo }));
+      carte.appendChild(creerBoutonMenuPersonne(suggestion, "amis-btn-menu-suggestion"));
       conteneur.appendChild(carte);
     });
 
@@ -2148,6 +2187,7 @@
 
   function reinitialiserAmis() {
     desabonnerAmis();
+    fermerDialogueAmis(true, true);
     clearTimeout(minuteurRechercheAmis);
     annulerConfirmationRetrait();
     jetonRechercheAmis += 1;
@@ -2180,6 +2220,514 @@
     $("amis-liste-vide").classList.add("cache");
     $("amis-nb-amis").textContent = "0";
   }
+
+  // =====================================================================
+  // BLOQUER / SIGNALER (bêta, étape 4)
+  // =====================================================================
+
+  // --- Comptes bloqués (carte dans l'onglet Profil) ---
+  function reinitialiserBloques() {
+    bloques = null;
+    bloquesCharges = false;
+    bloquesErreur = false;
+    deblocageEnCours = false;
+    afficherBloques();
+  }
+
+  function afficherBloques() {
+    const ul = $("profil-bloques-liste");
+    const vide = $("profil-bloques-vide");
+    ul.replaceChildren();
+
+    if (!bloquesCharges) {
+      vide.textContent = "Chargement des comptes bloqués…";
+      vide.classList.remove("cache");
+      ul.classList.add("cache");
+      return;
+    }
+    if (bloquesErreur) {
+      vide.textContent = "Impossible de charger les comptes bloqués. Rouvre l'onglet Profil pour réessayer.";
+      vide.classList.remove("cache");
+      ul.classList.add("cache");
+      return;
+    }
+
+    const liste = bloques || [];
+    if (liste.length === 0) {
+      vide.textContent = "Aucun compte bloqué.";
+      vide.classList.remove("cache");
+      ul.classList.add("cache");
+      return;
+    }
+
+    vide.classList.add("cache");
+    ul.classList.remove("cache");
+
+    liste.forEach((compte) => {
+      const ligne = document.createElement("li");
+      ligne.className = "profil-bloque";
+      ligne.appendChild(creerAvatarAmis(compte.pseudo, compte.avatar_url));
+
+      const infos = document.createElement("div");
+      infos.className = "profil-bloque-infos";
+      const pseudo = document.createElement("span");
+      pseudo.className = "profil-bloque-pseudo";
+      pseudo.textContent = "@" + compte.pseudo;
+      infos.appendChild(pseudo);
+
+      const date = formatDateFr(compte.depuis);
+      const quand = document.createElement("span");
+      quand.className = "profil-bloque-date";
+      quand.textContent = date ? "Bloqué le " + date : "Bloqué";
+      infos.appendChild(quand);
+      ligne.appendChild(infos);
+
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "profil-btn-debloquer";
+      bouton.textContent = "Débloquer";
+      bouton.setAttribute("data-debloquer-pseudo", compte.pseudo);
+      bouton.setAttribute("aria-label", "Débloquer @" + compte.pseudo);
+      ligne.appendChild(bouton);
+      ul.appendChild(ligne);
+    });
+  }
+
+  async function chargerBloques() {
+    if (!utilisateurCourant) {
+      return;
+    }
+    const uid = utilisateurCourant.id;
+    try {
+      const data = await appelAmis("mes_bloques");
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      bloques = Array.isArray(data) ? data : [];
+      bloquesCharges = true;
+      bloquesErreur = false;
+      afficherBloques();
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      bloquesCharges = true;
+      bloquesErreur = true;
+      if (!bloques) {
+        bloques = [];
+      }
+      afficherBloques();
+    }
+  }
+
+  $("profil-bloques-liste").addEventListener("click", async (evenement) => {
+    const bouton = evenement.target.closest("[data-debloquer-pseudo]");
+    if (!bouton || !utilisateurCourant || deblocageEnCours) {
+      return;
+    }
+    const uid = utilisateurCourant.id;
+    const pseudo = bouton.getAttribute("data-debloquer-pseudo") || "";
+    deblocageEnCours = true;
+    $("profil-bloques-liste").querySelectorAll("button").forEach((b) => {
+      b.disabled = true;
+    });
+    bouton.textContent = "Déblocage...";
+    try {
+      await appelAmis("debloquer_personne", { p_pseudo: pseudo });
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      afficherToast($("msg-profil"), "@" + pseudo + " est débloqué.", "succes", 3000);
+      await chargerBloques();
+      // Si l'onglet Amis a déjà été chargé, on le remet à jour en arrière-plan
+      // (la recherche en cours peut maintenant retrouver cette personne).
+      if (amisCharges) {
+        await rafraichirAmisSilencieusement();
+      }
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      afficherToast($("msg-profil"), messageErreurAmis(erreur), "erreur", 4500);
+      await chargerBloques();
+    } finally {
+      deblocageEnCours = false;
+    }
+  });
+
+  // --- Dialogue d'actions (menu Signaler / Bloquer, confirmation, motifs) ---
+  function creerTitreDialogue(texte) {
+    const titre = document.createElement("h3");
+    titre.id = "amis-dialogue-titre";
+    titre.className = "amis-dialogue-titre";
+    titre.textContent = texte;
+    return titre;
+  }
+
+  function creerPersonneDialogue(personne) {
+    const bloc = document.createElement("div");
+    bloc.className = "amis-dialogue-personne";
+    bloc.appendChild(creerAvatarAmis(personne.pseudo, personne.avatarUrl));
+    const pseudo = document.createElement("span");
+    pseudo.className = "amis-dialogue-pseudo";
+    pseudo.textContent = "@" + personne.pseudo;
+    bloc.appendChild(pseudo);
+    return bloc;
+  }
+
+  function creerBoutonDialogue(texte, action, classes) {
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "amis-dialogue-btn" + (classes ? " " + classes : "");
+    bouton.textContent = texte;
+    bouton.setAttribute("data-dialogue-action", action);
+    return bouton;
+  }
+
+  function creerZoneErreurDialogue() {
+    const message = document.createElement("p");
+    message.id = "amis-dialogue-message";
+    message.className = "message";
+    message.setAttribute("role", "alert");
+    message.setAttribute("aria-live", "assertive");
+    return message;
+  }
+
+  function afficherDialogueAmis() {
+    if (!dialogueAmis) {
+      return;
+    }
+    const cadre = $("amis-dialogue-cadre");
+    const { mode, personne } = dialogueAmis;
+    cadre.replaceChildren();
+    let focusInitial = null;
+
+    if (mode === "menu") {
+      cadre.appendChild(creerTitreDialogue("Actions"));
+      cadre.appendChild(creerPersonneDialogue(personne));
+
+      const actions = document.createElement("div");
+      actions.className = "amis-dialogue-actions";
+      const signaler = creerBoutonDialogue("🚩 Signaler", "ouvrir-signalement", "amis-dialogue-btn-signaler");
+      const bloquer = creerBoutonDialogue("🚫 Bloquer", "ouvrir-blocage", "amis-dialogue-btn-danger");
+      const annuler = creerBoutonDialogue("Annuler", "fermer", "amis-dialogue-btn-annuler");
+      actions.append(signaler, bloquer, annuler);
+      cadre.appendChild(actions);
+      focusInitial = signaler;
+    } else if (mode === "bloquer") {
+      cadre.appendChild(creerTitreDialogue("Bloquer @" + personne.pseudo + " ?"));
+      cadre.appendChild(creerPersonneDialogue(personne));
+
+      const texte = document.createElement("p");
+      texte.className = "amis-dialogue-texte";
+      texte.textContent = "Vous ne pourrez plus vous chercher, vous ajouter ni vous écrire. Votre amitié et vos demandes en attente seront supprimées. Tu pourras débloquer ce compte depuis ton Profil.";
+      cadre.appendChild(texte);
+      cadre.appendChild(creerZoneErreurDialogue());
+
+      const actions = document.createElement("div");
+      actions.className = "amis-dialogue-actions";
+      const annuler = creerBoutonDialogue("Annuler", "fermer", "amis-dialogue-btn-annuler");
+      const confirmer = creerBoutonDialogue("Bloquer", "confirmer-blocage", "amis-dialogue-btn-danger");
+      actions.append(annuler, confirmer);
+      cadre.appendChild(actions);
+      focusInitial = annuler;
+    } else if (mode === "signaler") {
+      cadre.appendChild(creerTitreDialogue("Signaler @" + personne.pseudo));
+      cadre.appendChild(creerPersonneDialogue(personne));
+
+      const intro = document.createElement("p");
+      intro.className = "amis-dialogue-texte";
+      intro.textContent = "Choisis le motif du signalement :";
+      cadre.appendChild(intro);
+
+      const formulaire = document.createElement("form");
+      formulaire.id = "form-signalement-amis";
+      formulaire.className = "amis-signalement-form";
+      formulaire.noValidate = true;
+
+      const liste = document.createElement("fieldset");
+      liste.className = "amis-signalement-liste";
+      const legende = document.createElement("legend");
+      legende.className = "amis-sr-only";
+      legende.textContent = "Motif du signalement";
+      liste.appendChild(legende);
+
+      MOTIFS_SIGNALEMENT.forEach((motif, index) => {
+        const choix = document.createElement("label");
+        choix.className = "amis-signalement-choix";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "motif-signalement";
+        radio.value = motif;
+        const texte = document.createElement("span");
+        texte.textContent = motif;
+        choix.append(radio, texte);
+        liste.appendChild(choix);
+        if (index === 0) {
+          focusInitial = radio;
+        }
+      });
+      formulaire.appendChild(liste);
+      formulaire.appendChild(creerZoneErreurDialogue());
+
+      const actions = document.createElement("div");
+      actions.className = "amis-dialogue-actions";
+      const envoyer = document.createElement("button");
+      envoyer.type = "submit";
+      envoyer.id = "btn-envoyer-signalement";
+      envoyer.className = "amis-dialogue-btn amis-dialogue-btn-principal";
+      envoyer.textContent = "Envoyer le signalement";
+      envoyer.disabled = true;
+      const annuler = creerBoutonDialogue("Annuler", "fermer", "amis-dialogue-btn-annuler");
+      actions.append(envoyer, annuler);
+      formulaire.appendChild(actions);
+      cadre.appendChild(formulaire);
+    }
+
+    if (focusInitial) {
+      focusInitial.focus({ preventScroll: true });
+    }
+  }
+
+  function ouvrirDialogueAmis(mode, personne) {
+    if (!utilisateurCourant || !personne || !personne.pseudo) {
+      return;
+    }
+    if (dialogueAmis) {
+      dialogueAmis.mode = mode;
+      dialogueAmis.personne = personne;
+      dialogueAmis.enCours = false;
+    } else {
+      const actif = document.activeElement;
+      dialogueAmis = {
+        mode,
+        personne,
+        precedent: actif && actif !== document.body ? actif : null,
+        enCours: false
+      };
+    }
+    $("amis-dialogue").classList.remove("cache");
+    afficherDialogueAmis();
+  }
+
+  function fermerDialogueAmis(force, sansFocus) {
+    if (!dialogueAmis) {
+      return;
+    }
+    if (dialogueAmis.enCours && force !== true) {
+      return;
+    }
+    const precedent = dialogueAmis.precedent;
+    dialogueAmis = null;
+    $("amis-dialogue").classList.add("cache");
+    $("amis-dialogue-cadre").replaceChildren();
+    if (!sansFocus && precedent && typeof precedent.focus === "function" && document.contains(precedent)) {
+      precedent.focus({ preventScroll: true });
+    }
+  }
+
+  function ouvrirMenuPersonne(bouton) {
+    const pseudo = bouton.dataset.pseudo || "";
+    if (!pseudo) {
+      return;
+    }
+    ouvrirDialogueAmis("menu", { pseudo, avatarUrl: bouton.dataset.avatarUrl || "" });
+  }
+
+  async function executerBlocageAmis() {
+    if (!dialogueAmis || dialogueAmis.enCours || !utilisateurCourant) {
+      return;
+    }
+    const uid = utilisateurCourant.id;
+    const personne = dialogueAmis.personne;
+    dialogueAmis.enCours = true;
+
+    const cadre = $("amis-dialogue-cadre");
+    const boutons = cadre.querySelectorAll("button");
+    boutons.forEach((bouton) => {
+      bouton.disabled = true;
+    });
+    const confirmer = cadre.querySelector('[data-dialogue-action="confirmer-blocage"]');
+    if (confirmer) {
+      confirmer.textContent = "Blocage...";
+    }
+
+    try {
+      await appelAmis("bloquer_personne", { p_pseudo: personne.pseudo });
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      fermerDialogueAmis(true);
+      toastAmis("@" + personne.pseudo + " est bloqué. Vous ne pouvez plus vous voir ni vous contacter.", "", 3500);
+      await rafraichirApresActionAmis();
+      await chargerBloques();
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      const code = erreur && erreur.message ? erreur.message : "";
+      if (code.indexOf("PSEUDO_INTROUVABLE") !== -1 || code.indexOf("SOI_MEME") !== -1) {
+        fermerDialogueAmis(true);
+        toastAmis(messageErreurAmis(erreur), "erreur", 4500);
+        await rafraichirApresActionAmis();
+        await chargerBloques();
+        return;
+      }
+      if (dialogueAmis) {
+        dialogueAmis.enCours = false;
+        boutons.forEach((bouton) => {
+          bouton.disabled = false;
+        });
+        if (confirmer) {
+          confirmer.textContent = "Bloquer";
+        }
+        const message = $("amis-dialogue-message");
+        if (message) {
+          afficherMessage(message, messageErreurAmis(erreur), "erreur");
+        }
+      }
+    }
+  }
+
+  async function executerSignalementAmis(motif) {
+    if (!dialogueAmis || dialogueAmis.enCours || !utilisateurCourant) {
+      return;
+    }
+    const zone = $("amis-dialogue-message");
+    if (!motif) {
+      if (zone) {
+        afficherMessage(zone, "Choisis un motif pour ton signalement.", "erreur");
+      }
+      return;
+    }
+    const uid = utilisateurCourant.id;
+    const personne = dialogueAmis.personne;
+    dialogueAmis.enCours = true;
+
+    const cadre = $("amis-dialogue-cadre");
+    const champs = cadre.querySelectorAll("button, input");
+    champs.forEach((champ) => {
+      champ.disabled = true;
+    });
+    const envoyer = $("btn-envoyer-signalement");
+    if (envoyer) {
+      envoyer.textContent = "Envoi...";
+    }
+
+    try {
+      await appelAmis("signaler_personne", { p_pseudo: personne.pseudo, p_motif: motif });
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      fermerDialogueAmis(true);
+      toastAmis("Merci, ton signalement a été enregistré. ✅", "succes", 3500);
+    } catch (erreur) {
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) {
+        return;
+      }
+      const code = erreur && erreur.message ? erreur.message : "";
+      if (code.indexOf("DEJA_SIGNALE") !== -1 || code.indexOf("PSEUDO_INTROUVABLE") !== -1 || code.indexOf("SOI_MEME") !== -1) {
+        fermerDialogueAmis(true);
+        toastAmis(messageErreurAmis(erreur), "erreur", 4500);
+        return;
+      }
+      if (dialogueAmis) {
+        dialogueAmis.enCours = false;
+        champs.forEach((champ) => {
+          champ.disabled = false;
+        });
+        const choisi = cadre.querySelector('input[name="motif-signalement"]:checked');
+        if (envoyer) {
+          envoyer.textContent = "Envoyer le signalement";
+          envoyer.disabled = !choisi;
+        }
+        if (zone) {
+          afficherMessage(zone, messageErreurAmis(erreur), "erreur");
+        }
+      }
+    }
+  }
+
+  $("amis-dialogue-cadre").addEventListener("click", (evenement) => {
+    const bouton = evenement.target.closest("[data-dialogue-action]");
+    if (!bouton || !dialogueAmis || dialogueAmis.enCours) {
+      return;
+    }
+    const action = bouton.getAttribute("data-dialogue-action");
+    if (action === "fermer") {
+      fermerDialogueAmis();
+    } else if (action === "ouvrir-signalement") {
+      ouvrirDialogueAmis("signaler", dialogueAmis.personne);
+    } else if (action === "ouvrir-blocage") {
+      ouvrirDialogueAmis("bloquer", dialogueAmis.personne);
+    } else if (action === "confirmer-blocage") {
+      executerBlocageAmis();
+    }
+  });
+
+  $("amis-dialogue-cadre").addEventListener("change", (evenement) => {
+    if (evenement.target.name !== "motif-signalement" || !dialogueAmis || dialogueAmis.enCours) {
+      return;
+    }
+    const envoyer = $("btn-envoyer-signalement");
+    if (envoyer) {
+      envoyer.disabled = false;
+    }
+    const message = $("amis-dialogue-message");
+    if (message) {
+      viderMessage(message);
+    }
+  });
+
+  $("amis-dialogue-cadre").addEventListener("submit", (evenement) => {
+    if (evenement.target.id !== "form-signalement-amis") {
+      return;
+    }
+    evenement.preventDefault();
+    if (!dialogueAmis || dialogueAmis.enCours) {
+      return;
+    }
+    const choisi = evenement.target.querySelector('input[name="motif-signalement"]:checked');
+    executerSignalementAmis(choisi ? choisi.value : "");
+  });
+
+  $("amis-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("amis-dialogue")) {
+      fermerDialogueAmis();
+    }
+  });
+
+  document.addEventListener("keydown", (evenement) => {
+    if (!dialogueAmis) {
+      return;
+    }
+    if (evenement.key === "Escape") {
+      evenement.preventDefault();
+      fermerDialogueAmis();
+      return;
+    }
+    if (evenement.key !== "Tab") {
+      return;
+    }
+    const cadre = $("amis-dialogue-cadre");
+    const focusables = [...cadre.querySelectorAll('button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])')]
+      .filter((element) => element.offsetParent !== null);
+    if (focusables.length === 0) {
+      return;
+    }
+    const premier = focusables[0];
+    const dernier = focusables[focusables.length - 1];
+    if (!cadre.contains(document.activeElement)) {
+      evenement.preventDefault();
+      premier.focus({ preventScroll: true });
+    } else if (evenement.shiftKey && document.activeElement === premier) {
+      evenement.preventDefault();
+      dernier.focus({ preventScroll: true });
+    } else if (!evenement.shiftKey && document.activeElement === dernier) {
+      evenement.preventDefault();
+      premier.focus({ preventScroll: true });
+    }
+  });
 
   // --- Événements de l'onglet Amis ---
   $("amis-recherche").addEventListener("input", planifierRechercheAmis);
@@ -2221,7 +2769,14 @@
     if (action !== "retirer") {
       annulerConfirmationRetrait();
     }
-    if (!bouton || !utilisateurCourant || amisEnCours) {
+    if (!bouton || !utilisateurCourant) {
+      return;
+    }
+    if (action === "menu") {
+      ouvrirMenuPersonne(bouton);
+      return;
+    }
+    if (amisEnCours) {
       return;
     }
     // Premier clic sur « Retirer » : on demande confirmation, sans appeler le serveur.
