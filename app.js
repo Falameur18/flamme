@@ -464,6 +464,10 @@
 
   // Affiche les 4 places : membres présents (avec leur statut du jour) puis places libres.
   function afficherMembres() {
+    // La déconnexion a pu arriver pendant un chargement : plus de groupe à afficher.
+    if (!groupeActuel) {
+      return;
+    }
     const liste = $("liste-membres");
     liste.innerHTML = "";
 
@@ -642,6 +646,10 @@
     } catch (erreur) {
       etatFlamme = null;
     }
+    // Déconnecté ou groupe quitté pendant l'attente : on n'affiche rien.
+    if (!utilisateurCourant || !groupeActuel) {
+      return;
+    }
     afficherEtatFlamme();
     afficherMembres();
     await chargerMascotte();
@@ -751,6 +759,10 @@
       }
       etatMascotte = data;
     } catch (erreur) {
+      return;
+    }
+    // Déconnecté pendant l'attente : on n'affiche pas la mascotte.
+    if (!utilisateurCourant || !groupeActuel) {
       return;
     }
     afficherMascotte();
@@ -1070,6 +1082,10 @@
       messagesGroupe = Array.isArray(data) ? data : [];
     } catch (erreur) {
       // En cas de souci réseau, on garde les messages déjà affichés.
+      return;
+    }
+    // Déconnecté pendant l'attente : on n'affiche pas les messages.
+    if (!utilisateurCourant || !groupeActuel) {
       return;
     }
     // Au premier chargement on descend tout en bas ; ensuite seulement si on y est déjà.
