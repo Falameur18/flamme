@@ -46,7 +46,7 @@ Détail dans `App/docs/PRD.md` (sections 5 à 10).
 |---|---|---|---|
 | 0 | Décisions & papiers (PRD bêta, backlog, avancement) | ✅ fait (23/12/2026) | 1 |
 | 1 | Squelette 4 onglets (barre du bas, dernier onglet mémorisé, Flamme = existant, 3 écrans « bientôt ») | ✅ fusionnée (PR #9), en ligne (23/12/2026) | 3 |
-| 2 | Profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base) | à faire | 4 |
+| 2 | Profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base) | ✅ fusionnée (PR #11), en ligne (24/12/2026) | 4 |
 | 3 | Amis (recherche, demandes, liste, suggestions, retirer) | à faire | 5 |
 | 4 | Bloquer & signaler | à faire | 3 |
 | 5 | Stories texte + photo (privées amis, 24 h, vues, réponse privée, nettoyage) | à faire | 5 |
@@ -63,3 +63,4 @@ Détail dans `App/docs/PRD.md` (sections 5 à 10).
 - 22–23/12/2026 : Phase 5 (chat de groupe temps réel) développée sur `phase-5-chat` : conversation plein écran sombre aux couleurs Flamme, saisie avec Entrée = nouvelle ligne, temps réel, puis page du groupe compacte tenant sur un seul écran sans défilement.
 - 23/12/2026 : Phase 5 fusionnée (PR #7, commit `8d2f07c`) et en ligne (chat + page compacte). Cahier des charges « Flamme » v1.0 reçu et lu ; **version bêta validée** : le cahier des charges remplace le PRD V1 (PRD réécrit, backlog mis à jour). Étape 0 terminée. Prochaine étape : 1 – squelette à 4 onglets.
 - 23/12/2026 : Étape bêta 1 fusionnée (PR #9, commit `d724028`) : écran d'accueil supprimé (ouverture directe sur Se connecter), barre des 4 onglets en bas (Messages, Amis, Flamme, Profil), onglet Flamme = page du groupe compacte existante, écrans « Bientôt » pour Messages/Amis, déconnexion déplacée dans Profil, dernier onglet mémorisé, compte sans groupe envoyé sur Flamme. Testé sur la preview (5 points validés). Prochaine étape : 2 – Profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base).
+- 24/12/2026 : Étape bêta 2 fusionnée (PR #11, commits `815c42a` et `49873ff`) : onglet Profil sombre fidèle à la maquette (avatar 256 × 256 compressé dans le navigateur + envoi dans le bucket `avatars`, nom affiché 30 caractères, bio 120 caractères, statistiques réelles, carte dragon avec Niv. X et barre de progression, confidentialité « amis seulement / tout le monde », déconnexion). Côté Supabase : colonnes `nom_affiche`, `bio`, `avatar_url`, `visibilite`, RLS renforcée (lecture de son propre profil uniquement), fonctions `mon_profil`, `maj_mon_profil`, `maj_visibilite`, `maj_mon_avatar`, `mon_groupe`. Testé sur la preview (fonctionnel + mobile 390/360/320 px, 0 erreur console). Prochaine étape : 3 – Amis (recherche, demandes, liste, suggestions, retirer).
