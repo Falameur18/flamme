@@ -3642,3 +3642,996 @@ body.amis-ouvert .onglet:focus-visible {
   white-space: nowrap;
   border: 0;
 }
+
+/* ============================================================
+   STORIES (bêta, étape 5) : onglet dédié + visionneuse
+   Thème sombre violet / orange — design type « statuts »
+   ============================================================ */
+
+/* Barre des onglets : 5 colonnes (Messages, Amis, Flamme, Stories, Profil) */
+.barre-onglets {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Les pastilles de confirmation passent au-dessus de la visionneuse de story. */
+#msg-profil,
+#msg-amis {
+  z-index: 200;
+}
+
+body.story-ouverte {
+  overflow: hidden;
+}
+
+/* --- Thème sombre de l'onglet Stories (même ambiance que Profil / Amis) --- */
+body.stories-ouvert {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  align-items: stretch;
+  justify-content: center;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 84% 4%, rgba(255, 128, 36, 0.32), transparent 30%),
+    radial-gradient(circle at 10% 22%, rgba(122, 63, 242, 0.42), transparent 46%),
+    radial-gradient(circle at 62% 74%, rgba(120, 70, 255, 0.2), transparent 54%),
+    linear-gradient(170deg, #1d0c3a 0%, #120726 50%, #090414 100%);
+  background-attachment: fixed;
+}
+
+body.stories-ouvert .app {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+}
+
+body.stories-ouvert #ecran-connecte {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  color: #ffffff;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body.stories-ouvert .entete-joueur {
+  display: none;
+}
+
+body.stories-ouvert .panneaux {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.stories-ouvert .panneau-stories {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0 22px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(160, 120, 255, 0.35) transparent;
+}
+
+body.stories-ouvert .panneau-stories::-webkit-scrollbar {
+  width: 5px;
+}
+
+body.stories-ouvert .panneau-stories::-webkit-scrollbar-thumb {
+  background: rgba(160, 120, 255, 0.35);
+  border-radius: 5px;
+}
+
+/* Barre des onglets sombre sur Stories (onglet actif entouré d'orange) */
+body.stories-ouvert .barre-onglets {
+  flex: none;
+  gap: 4px;
+  margin: 0 10px calc(10px + env(safe-area-inset-bottom));
+  padding: 6px;
+  border: 1px solid rgba(165, 130, 255, 0.18);
+  border-radius: 22px;
+  background: rgba(18, 9, 36, 0.92);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+body.stories-ouvert .onglet {
+  min-height: 54px;
+  padding: 6px 2px;
+  gap: 3px;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  color: #a594d6;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+body.stories-ouvert .onglet-icone {
+  font-size: 21px;
+  filter: none;
+  opacity: 1;
+}
+
+body.stories-ouvert .onglet.actif {
+  color: #ffffff;
+  font-weight: 800;
+  background: linear-gradient(180deg, rgba(255, 122, 26, 0.22), rgba(122, 63, 242, 0.3));
+  border-color: rgba(255, 150, 60, 0.85);
+  box-shadow: 0 0 18px rgba(255, 122, 26, 0.35), inset 0 0 12px rgba(255, 122, 26, 0.12);
+}
+
+body.stories-ouvert .onglet:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+body.stories-ouvert .onglet.actif:active {
+  background: linear-gradient(180deg, rgba(255, 122, 26, 0.3), rgba(122, 63, 242, 0.38));
+}
+
+body.stories-ouvert .onglet:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+/* Très petits écrans (320 px) : les 5 onglets tiennent sans texte coupé. */
+@media (max-width: 350px) {
+  body.stories-ouvert .barre-onglets {
+    gap: 2px;
+    margin-left: 6px;
+    margin-right: 6px;
+    padding: 5px;
+  }
+
+  body.stories-ouvert .onglet {
+    padding: 6px 0;
+    font-size: 10px;
+    letter-spacing: -0.1px;
+  }
+}
+
+/* Sur PC / grand écran : l'onglet Stories reste une colonne centrée. */
+@media (min-width: 560px) {
+  body.stories-ouvert {
+    padding: 14px 0;
+  }
+
+  body.stories-ouvert .app {
+    height: 100%;
+    max-height: 920px;
+  }
+
+  body.stories-ouvert #ecran-connecte {
+    overflow: hidden;
+    border-radius: 28px;
+    background: linear-gradient(180deg, rgba(30, 14, 60, 0.55), rgba(9, 4, 20, 0.72));
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: 0 0 70px rgba(90, 40, 200, 0.35);
+  }
+}
+
+/* --- En-tête de l'onglet Stories --- */
+.stories-entete {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+  background: rgba(12, 6, 28, 0.78);
+  border-bottom: 1px solid rgba(165, 130, 255, 0.2);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.stories-logo {
+  flex: none;
+  font-size: 24px;
+  line-height: 1;
+  filter: drop-shadow(0 0 12px rgba(255, 122, 26, 0.55));
+}
+
+.stories-titre {
+  flex: 1;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.4px;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(122, 63, 242, 0.5);
+}
+
+.stories-creer {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #7a3ff2, #ff7a1a);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(122, 63, 242, 0.45), 0 0 20px rgba(255, 122, 26, 0.3);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stories-creer:active {
+  transform: scale(0.94);
+}
+
+.stories-creer:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+/* --- Sections --- */
+.stories-section {
+  margin: 18px 0 0;
+}
+
+.stories-section-entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 16px;
+}
+
+.stories-section-titre {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: rgba(197, 181, 255, 0.9);
+}
+
+/* --- Mon statut --- */
+.stories-mon-statut {
+  padding: 0 16px 2px;
+}
+
+/* --- Lignes (mon statut et statuts des amis) --- */
+.stories-ligne {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: rgba(12, 6, 28, 0.55);
+  border: 1px solid rgba(165, 130, 255, 0.2);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stories-ligne:active {
+  background: rgba(255, 122, 26, 0.08);
+}
+
+.stories-ligne:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.stories-ligne-mien {
+  border-color: rgba(255, 122, 26, 0.55);
+  background: linear-gradient(170deg, rgba(46, 24, 88, 0.72), rgba(22, 11, 44, 0.88));
+  box-shadow: 0 0 20px rgba(255, 122, 26, 0.15);
+}
+
+.stories-ligne-avec-apercu {
+  align-items: flex-start;
+}
+
+.stories-ligne-ajouter {
+  cursor: pointer;
+}
+
+/* Avatars ronds des stories : anneau dégradé (non vu) ou gris (déjà vu) */
+.stories-avatar {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: conic-gradient(from 200deg, #ff7a1a, #ffc53d, #ff5ea8, #8b5cff, #ff7a1a);
+}
+
+.stories-avatar-ami {
+  width: 50px;
+  height: 50px;
+}
+
+.stories-avatar-vue {
+  background: #5a4a8c;
+}
+
+.stories-avatar .amis-avatar {
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  background: #120726;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.stories-avatar .amis-avatar-image,
+.stories-avatar .amis-avatar-initiale {
+  border: 0;
+}
+
+/* Badge « + » sur l'avatar « Mon statut » */
+.stories-badge-plus {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #090414;
+  background: #ff7a1a;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.stories-ligne-infos {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stories-ligne-titre {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stories-ligne-sous {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #b7a6e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Aperçu de ma story (texte et/ou photo) */
+.stories-ligne-apercu {
+  margin-top: 6px;
+  max-width: 220px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.stories-ligne-texte {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.stories-ligne-image {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+}
+
+/* Pied de « Mon statut » : nombre de vues + supprimer */
+.stories-ligne-pied {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.stories-ligne-vues {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffc53d;
+  white-space: nowrap;
+}
+
+.stories-ligne-btn-supprimer {
+  flex: none;
+  padding: 7px 12px;
+  border: 1px solid rgba(165, 130, 255, 0.32);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6dcff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stories-ligne-btn-supprimer:active {
+  transform: scale(0.96);
+}
+
+.stories-ligne-btn-supprimer:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.stories-ligne-btn-supprimer.confirmer {
+  background: linear-gradient(135deg, #d92d4b, #a51e42);
+  border-color: rgba(255, 120, 145, 0.55);
+  color: #ffffff;
+}
+
+/* --- Lignes des amis (récents / consultés) --- */
+.stories-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 16px 2px;
+}
+
+.stories-ligne-ami {
+  padding: 10px 12px;
+}
+
+.stories-ligne-vue {
+  background: rgba(12, 6, 28, 0.38);
+  border-color: rgba(165, 130, 255, 0.12);
+}
+
+.stories-ligne-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.stories-ligne-btn-repondre {
+  flex: none;
+  padding: 7px 11px;
+  border: 1px solid rgba(165, 130, 255, 0.32);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6dcff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stories-ligne-btn-repondre:active {
+  transform: scale(0.96);
+}
+
+.stories-ligne-btn-repondre:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.stories-vide {
+  margin: 0;
+  padding: 12px 16px 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #b7a6e6;
+  text-align: center;
+}
+
+/* --- Visionneuse plein écran (thème sombre Flamme) --- */
+.story-plein {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #1a0a2e 0%, #0a051a 50%, #05020c 100%);
+  color: #ffffff;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.story-panneau {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0a051a;
+}
+
+.story-entete {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  background: linear-gradient(to bottom, rgba(10, 5, 26, 0.92), rgba(10, 5, 26, 0));
+}
+
+.story-retour,
+.story-menu {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.story-retour:active,
+.story-menu:active {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.story-retour:focus-visible,
+.story-menu:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.story-auteur {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.story-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background:
+    linear-gradient(160deg, #3a1f78, #1b0d3a) padding-box,
+    conic-gradient(from 200deg, #ff7a1a, #ffc53d, #ff5ea8, #8b5cff, #ff7a1a) border-box;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  overflow: hidden;
+  box-shadow: 0 0 16px rgba(255, 122, 26, 0.35);
+}
+
+.story-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.story-auteur-textes {
+  flex: 1;
+  min-width: 0;
+}
+
+.story-auteur-pseudo {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.story-heure {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #b7a6e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.story-progression {
+  position: absolute;
+  top: calc(66px + env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  z-index: 5;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.story-barre-progression {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff7a1a, #ffc53d);
+}
+
+.story-contenu {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(86px + env(safe-area-inset-top)) 16px calc(90px + env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: #0a051a;
+}
+
+.story-contenu-texte {
+  max-width: 100%;
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #ffffff;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.story-contenu-image {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 18px;
+  object-fit: contain;
+}
+
+.story-pied {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(10, 5, 26, 0.92), rgba(10, 5, 26, 0));
+}
+
+.story-repondre {
+  flex: none;
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 122, 26, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(122, 63, 242, 0.55), rgba(255, 122, 26, 0.28));
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(255, 122, 26, 0.25);
+  backdrop-filter: blur(4px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.story-repondre:active {
+  background: linear-gradient(135deg, #7a3ff2, #ff7a1a);
+}
+
+.story-repondre:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.story-emoji {
+  font-size: 24px;
+  line-height: 1;
+}
+
+/* Ma story : pas de bouton « Répondre », l'emoji reste calé à droite. */
+.story-pied:has(#btn-repondre-story.cache) .story-emoji {
+  margin-left: auto;
+}
+
+/* Menu ⋮ de ma story (supprimer / annuler) */
+.story-menu-actions {
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top));
+  right: 12px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(18, 9, 36, 0.97);
+  border: 1px solid rgba(165, 130, 255, 0.3);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+.story-menu-action {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid rgba(165, 130, 255, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4eeff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.story-menu-action:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.story-menu-action:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.story-menu-action-danger {
+  background: linear-gradient(135deg, rgba(217, 45, 75, 0.92), rgba(165, 30, 66, 0.92));
+  border-color: rgba(255, 120, 145, 0.55);
+  color: #ffffff;
+}
+
+/* Sur PC / grand écran : la visionneuse devient une colonne centrée. */
+@media (min-width: 560px) {
+  .story-plein {
+    padding: 14px 0;
+  }
+
+  .story-panneau {
+    max-width: 440px;
+    max-height: 920px;
+    height: 100%;
+    border-radius: 28px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: linear-gradient(180deg, #1a0a2e 0%, #0a051a 50%, #05020c 100%);
+    box-shadow: 0 0 70px rgba(90, 40, 200, 0.35);
+  }
+}
+
+/* --- Dialogue de création de story (thème violet / orange) --- */
+.amis-story-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 14px calc(18px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  background: rgba(5, 2, 14, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.amis-dialogue-story {
+  width: 100%;
+  max-width: 360px;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  margin: auto;
+  padding: 18px 16px 16px;
+  overflow-y: auto;
+  border-radius: 24px;
+  color: #ffffff;
+  text-align: left;
+  background:
+    radial-gradient(circle at 92% 0%, rgba(255, 128, 36, 0.22), transparent 38%),
+    linear-gradient(170deg, #2d165e 0%, #1a0d3a 48%, #100724 100%);
+  border: 1px solid rgba(165, 130, 255, 0.32);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(122, 63, 242, 0.25);
+}
+
+.amis-dialogue-story h3.amis-dialogue-titre {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.amis-dialogue-story .amis-dialogue-aide {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #d7c9ff;
+}
+
+#story-texte {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  margin: 0 0 4px;
+  padding: 12px 14px;
+  border: 1.5px solid rgba(165, 130, 255, 0.28);
+  border-radius: 13px;
+  background: rgba(12, 6, 28, 0.6);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+#story-texte::placeholder {
+  color: #8b7bb5;
+}
+
+#story-texte:focus {
+  outline: none;
+  border-color: rgba(255, 160, 60, 0.75);
+  box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.16);
+}
+
+.amis-story-photo-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 8px 0;
+}
+
+.amis-story-photo-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 1.5px solid rgba(165, 130, 255, 0.28);
+  border-radius: 13px;
+  background: rgba(12, 6, 28, 0.6);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.amis-story-photo-btn:active {
+  border-color: rgba(255, 160, 60, 0.75);
+}
+
+.amis-story-photo-btn:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.amis-story-photo-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.amis-story-fichier {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.amis-story-photo-nom {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b7a6e6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amis-story-compteur {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8b7bb5;
+}
+
+.amis-story-compteur.limite {
+  color: #ff9aae;
+}
+
+#story-message {
+  min-height: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.4;
+  background: transparent;
+}
+
+#story-message:empty {
+  display: none;
+}
+
+#story-message.erreur {
+  padding: 9px 11px;
+  border-radius: 12px;
+  color: #ffd0d9;
+  background: rgba(120, 24, 48, 0.85);
+  border: 1px solid rgba(255, 110, 140, 0.45);
+}

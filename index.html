@@ -58,7 +58,7 @@
       </p>
     </section>
 
-    <!-- Écran 3 : connecté (4 onglets : Messages, Amis, Flamme, Profil) -->
+    <!-- Écran 3 : connecté (5 onglets : Messages, Amis, Flamme, Stories, Profil) -->
     <section id="ecran-connecte" class="ecran carte cache">
       <header class="entete-joueur">
         <span class="logo" aria-hidden="true">🔥</span>
@@ -138,6 +138,75 @@
             <p id="amis-liste-vide" class="amis-vide cache">Aucun ami pour l'instant. Cherche un pseudo ou ajoute une suggestion.</p>
           </section>
         </section>
+
+        <!-- Onglet Stories (bêta, étape 5) -->
+        <section id="onglet-stories" class="panneau panneau-stories cache" aria-label="Stories">
+          <header class="stories-entete">
+            <span class="stories-logo" aria-hidden="true">📸</span>
+            <h3 class="stories-titre">Stories</h3>
+            <button id="btn-creer-story" class="stories-creer" type="button" aria-label="Créer une story" title="Créer une story">+</button>
+          </header>
+
+          <!-- Mon statut -->
+          <section class="stories-section" aria-labelledby="stories-titre-mon-statut">
+            <div class="stories-section-entete">
+              <h4 class="stories-section-titre" id="stories-titre-mon-statut">Mon statut</h4>
+            </div>
+            <div id="stories-mon-statut" class="stories-mon-statut"></div>
+          </section>
+
+          <!-- Statuts récents -->
+          <section class="stories-section" aria-labelledby="stories-titre-recents">
+            <div class="stories-section-entete">
+              <h4 class="stories-section-titre" id="stories-titre-recents">Statuts récents</h4>
+            </div>
+            <div id="stories-recents" class="stories-liste"></div>
+            <p id="stories-recents-vide" class="stories-vide cache">Aucun statut récent pour l'instant.</p>
+          </section>
+
+          <!-- Statuts consultés -->
+          <section class="stories-section" aria-labelledby="stories-titre-consultes">
+            <div class="stories-section-entete">
+              <h4 class="stories-section-titre" id="stories-titre-consultes">Statuts consultés</h4>
+            </div>
+            <div id="stories-consultes" class="stories-liste"></div>
+            <p id="stories-consultes-vide" class="stories-vide cache">Aucun statut consulté pour l'instant.</p>
+          </section>
+        </section>
+
+        <!-- Écran de visualisation d'une story en plein écran -->
+        <div id="ecran-story" class="story-plein cache" role="dialog" aria-modal="true" aria-labelledby="story-auteur-pseudo">
+          <div class="story-panneau">
+            <header class="story-entete">
+              <button id="btn-fermer-story" class="story-retour" type="button" aria-label="Fermer la story">←</button>
+              <div class="story-auteur">
+                <span id="story-avatar" class="story-avatar" aria-hidden="true">?</span>
+                <div class="story-auteur-textes">
+                  <p id="story-auteur-pseudo" class="story-auteur-pseudo">@…</p>
+                  <p id="story-heure" class="story-heure">…</p>
+                </div>
+              </div>
+              <button id="btn-menu-story" class="story-menu" type="button" aria-label="Options de la story" aria-haspopup="menu" aria-expanded="false">⋮</button>
+            </header>
+
+            <div class="story-progression" aria-hidden="true">
+              <div id="story-barre-progression" class="story-barre-progression"></div>
+            </div>
+
+            <div class="story-contenu" id="story-contenu"></div>
+
+            <footer class="story-pied">
+              <button id="btn-repondre-story" class="story-repondre" type="button">Répondre</button>
+              <span class="story-emoji" aria-hidden="true">😊</span>
+            </footer>
+
+            <!-- Menu ⋮ de ma story : supprimer -->
+            <div id="story-menu-actions" class="story-menu-actions cache" role="menu" aria-label="Options de ma story">
+              <button id="btn-supprimer-story" class="story-menu-action story-menu-action-danger" type="button" role="menuitem">Supprimer la story</button>
+              <button id="btn-annuler-menu-story" class="story-menu-action" type="button" role="menuitem">Annuler</button>
+            </div>
+          </div>
+        </div>
 
         <!-- Onglet Flamme -->
         <section id="onglet-flamme" class="panneau cache" aria-label="Flamme">
@@ -331,7 +400,7 @@
       <!-- Confirmation des actions Amis (pastille flottante au-dessus de la barre) -->
       <p id="msg-amis" class="message amis-toast" role="status" aria-live="polite"></p>
 
-      <!-- Barre des 4 onglets principaux -->
+      <!-- Barre des 5 onglets principaux -->
       <nav class="barre-onglets" aria-label="Onglets principaux">
         <button class="onglet" data-onglet="messages" type="button">
           <span class="onglet-icone" aria-hidden="true">💬</span>
@@ -344,6 +413,10 @@
         <button class="onglet" data-onglet="flamme" type="button">
           <span class="onglet-icone" aria-hidden="true">🔥</span>
           <span class="onglet-nom">Flamme</span>
+        </button>
+        <button class="onglet" data-onglet="stories" type="button">
+          <span class="onglet-icone" aria-hidden="true">📸</span>
+          <span class="onglet-nom">Stories</span>
         </button>
         <button class="onglet" data-onglet="profil" type="button">
           <span class="onglet-icone" aria-hidden="true">👤</span>
