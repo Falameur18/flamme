@@ -18,7 +18,7 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
 
 ## 3. Principes non négociables
 
-- **Pas d'écran Accueil séparé** : après connexion, on arrive directement dans les 4 onglets.
+- **Pas d'écran Accueil séparé** : après connexion, on arrive directement dans les 5 onglets.
 - **Pas de fil d'actualité** : aucun scroll infini de publications ou de vidéos publiques.
 - **Stories privées** : visibles uniquement par les amis acceptés de leur auteur. Aucun mode public.
 - **Éphémère** : les messages et les stories expirent **24 h** après leur envoi / publication,
@@ -29,18 +29,19 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
   jamais seulement dans le navigateur.
 - **Aucun chiffre fictif** : le profil et les écrans n'affichent que des données réelles du compte connecté.
 
-## 4. Navigation : 4 onglets (barre en bas)
+## 4. Navigation : 5 onglets (barre en bas)
 
 | Onglet | Contenu |
 |---|---|
 | **Messages** | Liste des conversations : privées à deux + Groupe Flamme (avatar, nom, aperçu, heure, non-lus). Vues « Discussions » et « Groupes ». |
-| **Amis** | Demandes d'amis, suggestions, liste des amis, ruban de **stories** des amis en haut. |
+| **Amis** | Demandes d'amis, suggestions, liste des amis. |
 | **Flamme** | Cœur gamifié : Mon dragon, Groupe Flamme (4 membres, 25 % chacun, jauge), chat du groupe, bouton **« Valider ma flamme »**, rappel s'il reste à valider. |
-| **Profil** | Avatar, pseudo, nom affiché, bio, statistiques réelles, carte du dragon, stories actives, accès aux réglages (confidentialité, blocage, déconnexion). |
+| **Stories** | Mon statut (créer, voir le nombre de vues, supprimer) et les stories des amis (Statuts récents / Statuts consultés), visionneuse plein écran. |
+| **Profil** | Avatar, pseudo, nom affiché, bio, statistiques réelles, carte du dragon, accès aux réglages (confidentialité, blocage, déconnexion). |
 
 - L'écran de **connexion / inscription** reste avant les onglets (comme aujourd'hui).
 - Une fois connecté, l'app s'ouvre sur le **dernier onglet utilisé** (sinon **Messages**).
-- Les **stories** n'ont pas d'onglet à elles : elles sont dans **Amis** (ruban) et dans **Profil**.
+- **Évolution validée le 25/12/2026** : les stories ont finalement leur propre onglet **Stories** (5e onglet), à la demande de l'utilisateur, au lieu d'un ruban dans Amis et Profil.
 
 ## 5. Périmètre de la version bêta (validé le 23/12/2026)
 
@@ -51,7 +52,7 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
 | 3 | Flamme quotidienne (+25 % par membre, 1×/jour, 100 % = validée) | Déjà fait — bouton renommé « Valider ma flamme » |
 | 4 | Dragon à 5 stades + animation d'évolution | Déjà fait — conservé |
 | 5 | Chat du Groupe Flamme (temps réel) | Déjà fait — migré dans la messagerie, avec expiration 24 h |
-| 6 | Navigation 4 onglets | **Bêta** |
+| 6 | Navigation 5 onglets (dont Stories) | **Bêta** |
 | 7 | Profil : avatar, nom affiché, bio, statistiques réelles, confidentialité de base | **Bêta** |
 | 8 | Amis : recherche, demandes, accepter / refuser / annuler, liste, suggestions (amis en commun), retirer | **Bêta** |
 | 9 | Bloquer / signaler | **Bêta** |
@@ -65,9 +66,9 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
 messages, récompenses et badges, classement, appels audio / vidéo, notifications push, présence en ligne,
 accusés de lecture, thèmes, tags de profil étendus, récupération de compte.
 
-**Maquettes du cahier des charges** : on suit le **texte** (4 onglets). Les maquettes servent d'inspiration
-pour le style ; on ignore ce qu'elles montrent en plus du texte (appels, classement, onglet Publications,
-5e onglet Stories) et leurs chiffres inventés.
+**Maquettes du cahier des charges** : on suit le **texte**, avec l'ajout validé de l'onglet **Stories**
+(25/12/2026). Les maquettes servent d'inspiration pour le style ; on ignore ce qu'elles montrent en plus
+du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 
 ## 6. Règles détaillées
 
@@ -137,14 +138,14 @@ pour le style ; on ignore ce qu'elles montrent en plus du texte (appels, classem
 | Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | ✅ confirmé (23/12/2026) |
 | Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
 | Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
-| Maquettes | 4 onglets ; pas d'appels, pas de classement, pas de publications | validé |
+| Maquettes | 5 onglets (Stories validé le 25/12/2026) ; pas d'appels, pas de classement, pas de publications | validé |
 
 ## 8. Critères d'acceptation (bêta)
 
 | ID | Test de validation |
 |---|---|
 | A1 | Aucun écran Accueil séparé, aucun fil d'actualité. |
-| A2 | La navigation comporte exactement 4 onglets : Messages, Amis, Flamme, Profil. |
+| A2 | La navigation comporte exactement 5 onglets : Messages, Amis, Flamme, Stories, Profil. |
 | A3 | Un non-ami ne peut pas consulter une story privée (vérifié côté serveur). |
 | A4 | Une story expire 24 h après publication (et le fichier est supprimé). |
 | A5 | Un message expire 24 h après son envoi (et le fichier éventuel est supprimé). |
