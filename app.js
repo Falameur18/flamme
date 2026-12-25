@@ -80,6 +80,7 @@
       document.body.classList.remove("dans-groupe");
       document.body.classList.remove("profil-ouvert");
       document.body.classList.remove("amis-ouvert");
+      document.body.classList.remove("stories-ouvert");
     }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
@@ -148,8 +149,8 @@
     });
   });
 
-  // --- Onglets principaux : Messages, Amis, Flamme, Profil ---
-  const ONGLETS = ["messages", "amis", "flamme", "profil"];
+  // --- Onglets principaux : Messages, Amis, Flamme, Stories, Profil ---
+  const ONGLETS = ["messages", "amis", "flamme", "stories", "profil"];
   const ONGLET_DEFAUT = "messages";
   const CLE_ONGLET = "flamme_onglet";
   let ongletActif = null;
@@ -204,9 +205,18 @@
         bouton.removeAttribute("aria-current");
       }
     });
-    // Thèmes sombres : un seul onglet à la fois (Profil ou Amis).
+    // Thèmes sombres : un seul onglet à la fois (Profil, Amis ou Stories).
     document.body.classList.toggle("profil-ouvert", nom === "profil");
     document.body.classList.toggle("amis-ouvert", nom === "amis");
+    document.body.classList.toggle("stories-ouvert", nom === "stories");
+    // Si la visionneuse de story était restée ouverte, on la referme.
+    if (nom !== "stories" && storyOuverte) {
+      fermerStoryPleinEcran(false);
+    }
+    // Onglet Stories rouvert : on recharge mes statuts et ceux de mes amis.
+    if (nom === "stories" && utilisateurCourant) {
+      chargerStories(storiesChargees);
+    }
     // Onglet Profil rouvert : on rafraîchit les statistiques réelles
     // (sans toucher au formulaire s'il est déjà chargé) et les comptes bloqués.
     if (nom === "profil" && utilisateurCourant) {
@@ -1412,6 +1422,8 @@
       profilFormulaireModifie = false;
       majCompteurBio();
     }
+    // La photo de profil vient peut-être d'arriver : on rafraîchit l'avatar de « Mon statut ».
+    afficherMonStatutStory();
   }
 
   // Récupère le profil et les statistiques réelles auprès du serveur.
@@ -1757,6 +1769,9 @@
     if (texte.indexOf("BLOQUAGE") !== -1) return "Impossible : un blocage est en place entre vous.";
     if (texte.indexOf("MOTIF_INVALIDE") !== -1) return "Choisis un motif pour ton signalement.";
     if (texte.indexOf("DEJA_SIGNALE") !== -1) return "Tu as déjà signalé cette personne pour ce motif.";
+    if (texte.indexOf("STORY_INTROUVABLE") !== -1) return "Cette story n'est plus disponible.";
+    if (texte.indexOf("STORY_VIDE") !== -1) return "Ajoute du texte ou une photo.";
+    if (texte.indexOf("STORY_TROP_LONGUE") !== -1) return "Le texte fait plus de 300 caractères.";
     if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
     return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
   }
@@ -2867,6 +2882,1090 @@
   }, INTERVALLE_VERIF_AMIS);
 
   // =====================================================================
+  // STORIES (bêta, étape 5)
+  // =====================================================================
+
+  // --- Réglages et état ---
+  const MAX_CONTENU_STORY = 300;                    // caractères max pour le texte
+  const TAILLE_MAX_PHOTO_STORY = 3 * 1024 * 1024;   // 3 Mo
+  const LARGEUR_MAX_PHOTO_STORY = 1080;             // largeur max de la photo compressée (px)
+  const DUREE_STORY = 6000;                         // durée d'affichage d'une story (ms)
+
+  let maStory = null;               // Ma dernière story active (avec le nombre de vues)
+  let mesStoriesListe = [];         // Toutes mes stories actives (de la plus ancienne à la plus récente)
+  let storiesAmis = [];             // Stories actives de mes amis (de la plus ancienne à la plus récente)
+  let storiesChargees = false;      // Les stories ont déjà été chargées au moins une fois
+  let jetonStories = 0;             // Numéro de chargement : ignore les réponses d'un ancien compte
+  let creationStoryEnCours = false;
+  let dialogueCreationStory = null; // Fond du dialogue de création ouvert (ou null)
+  let suppressionStoryEnCours = null;
+  let suppressionCarteArmee = null; // { id, minuteur } : 1er clic sur « Supprimer », en attente de confirmation
+
+  // Visionneuse plein écran
+  let storyOuverte = false;
+  let storyListe = [];              // Stories en cours de lecture (celles d'un ami, ou les miennes)
+  let storyIndex = 0;
+  let menuStoryOuvert = false;
+  let animationProgression = null;  // Animation de la barre de progression (requestAnimationFrame)
+  let progressionDebut = 0;         // Heure de départ du segment en cours
+  let progressionDeja = 0;          // Millisecondes déjà écoulées avant une pause
+  let storyEnPause = false;
+  let appuiDebut = 0;               // Pour distinguer un appui long (pause) d'un simple clic
+  let appuiAnnuleClic = false;
+  let focusAvantStory = null;
+  const marquagesStoriesEnCours = new Set();
+
+  // --- Petits utilitaires ---
+  function monPseudo() {
+    if (!utilisateurCourant) return "";
+    const meta = utilisateurCourant.user_metadata || {};
+    return meta.pseudo || (utilisateurCourant.email || "").split("@")[0] || "";
+  }
+
+  function monAvatarUrl() {
+    return profil && profil.avatar_url ? profil.avatar_url : "";
+  }
+
+  function dateStory(story) {
+    const temps = new Date(story && story.created_at).getTime();
+    return isNaN(temps) ? 0 : temps;
+  }
+
+  function parDateStoryCroissante(a, b) {
+    return dateStory(a) - dateStory(b);
+  }
+
+  // Regroupe des stories par auteur (du plus ancien au plus récent pour chacun).
+  // Le groupe dont la dernière story est la plus récente arrive en premier.
+  function grouperStoriesParAuteur(stories) {
+    const groupes = new Map();
+    stories.forEach((story) => {
+      const cle = String(story.auteur_id || story.auteur_pseudo || "");
+      if (!groupes.has(cle)) groupes.set(cle, []);
+      groupes.get(cle).push(story);
+    });
+    const liste = [...groupes.values()];
+    liste.forEach((groupe) => groupe.sort(parDateStoryCroissante));
+    liste.sort((a, b) => dateStory(b[b.length - 1]) - dateStory(a[a.length - 1]));
+    return liste;
+  }
+
+  // Extrait le chemin du fichier photo d'une story à partir de son URL publique.
+  // Refuse tout ce qui n'est pas rangé dans un dossier « stories » (sécurité).
+  function cheminFichierStory(mediaUrl) {
+    if (!mediaUrl) return null;
+    const sansParametres = String(mediaUrl).split("?")[0].split("#")[0];
+    const marqueur = "/avatars/";
+    const position = sansParametres.indexOf(marqueur);
+    if (position === -1) return null;
+    let chemin = sansParametres.slice(position + marqueur.length);
+    try {
+      chemin = decodeURIComponent(chemin);
+    } catch (erreur) {
+      return null;
+    }
+    return chemin.indexOf("/stories/") !== -1 && chemin.charAt(0) !== "/" ? chemin : null;
+  }
+
+  async function supprimerFichierStory(mediaUrl) {
+    const chemin = cheminFichierStory(mediaUrl);
+    if (!chemin) return;
+    try {
+      await supabase.storage.from("avatars").remove([chemin]);
+    } catch (erreur) {
+      // Nettoyage non bloquant : la story est déjà supprimée de la base.
+    }
+  }
+
+  // --- Réinitialisation (déconnexion / changement de compte) ---
+  function desarmerSuppressionCarte() {
+    if (suppressionCarteArmee) {
+      clearTimeout(suppressionCarteArmee.minuteur);
+      suppressionCarteArmee = null;
+    }
+  }
+
+  function reinitialiserStories() {
+    jetonStories += 1;
+    desarmerSuppressionCarte();
+    fermerDialogueCreationStory(true);
+    fermerStoryPleinEcran(false);
+    maStory = null;
+    mesStoriesListe = [];
+    storiesAmis = [];
+    storiesChargees = false;
+    creationStoryEnCours = false;
+    suppressionStoryEnCours = null;
+    marquagesStoriesEnCours.clear();
+    afficherStories();
+  }
+
+  // --- Chargement des stories (les miennes + celles de mes amis) ---
+  async function chargerStories(silencieux) {
+    if (!utilisateurCourant) return;
+    const uid = utilisateurCourant.id;
+    const jeton = ++jetonStories;
+    try {
+      const [dataMa, dataToutes] = await Promise.all([
+        appelAmis("ma_story"),
+        appelAmis("mes_stories")
+      ]);
+      if (jeton !== jetonStories || !utilisateurCourant || utilisateurCourant.id !== uid) return;
+      maStory = dataMa || null;
+      const toutes = Array.isArray(dataToutes) ? dataToutes : [];
+      mesStoriesListe = toutes.filter((s) => s && s.est_mienne).sort(parDateStoryCroissante);
+      storiesAmis = toutes.filter((s) => s && !s.est_mienne).sort(parDateStoryCroissante);
+      storiesChargees = true;
+      afficherStories();
+    } catch (erreur) {
+      if (jeton !== jetonStories || !utilisateurCourant || utilisateurCourant.id !== uid) return;
+      afficherStories();
+      if (!silencieux) {
+        toastAmis(messageErreurAmis(erreur), "erreur", 4500);
+      }
+    }
+  }
+
+  // --- Affichage : Mon statut ---
+  function afficherMonStatutStory() {
+    const conteneur = $("stories-mon-statut");
+    if (!conteneur) return;
+    conteneur.replaceChildren();
+
+    const carte = document.createElement("div");
+    carte.className = "stories-ligne stories-ligne-mien";
+
+    const avatar = document.createElement("span");
+    avatar.className = "stories-avatar stories-avatar-mien";
+    avatar.appendChild(creerAvatarAmis(monPseudo(), monAvatarUrl()));
+
+    const infos = document.createElement("div");
+    infos.className = "stories-ligne-infos";
+
+    const titre = document.createElement("div");
+    titre.className = "stories-ligne-titre";
+    titre.textContent = "Mon statut";
+    infos.appendChild(titre);
+
+    if (!maStory) {
+      // Aucune story en cours : la carte invite à en créer une.
+      carte.classList.add("stories-ligne-ajouter");
+      carte.dataset.actionStory = "creer";
+      carte.setAttribute("role", "button");
+      carte.tabIndex = 0;
+      carte.setAttribute("aria-label", "Mon statut : ajouter à mon statut");
+
+      const badge = document.createElement("span");
+      badge.className = "stories-badge-plus";
+      badge.setAttribute("aria-hidden", "true");
+      badge.textContent = "+";
+      avatar.appendChild(badge);
+
+      const sous = document.createElement("div");
+      sous.className = "stories-ligne-sous";
+      sous.textContent = "Ajouter à mon statut";
+      infos.appendChild(sous);
+    } else {
+      // Story publiée : aperçu, nombre de vues et bouton Supprimer.
+      carte.classList.add("stories-ligne-avec-apercu");
+      carte.dataset.actionStory = "ouvrir-mon-statut";
+      carte.setAttribute("role", "button");
+      carte.tabIndex = 0;
+      carte.setAttribute("aria-label", "Mon statut : voir ma story");
+
+      const apercu = document.createElement("div");
+      apercu.className = "stories-ligne-apercu";
+      if (maStory.contenu) {
+        const texte = document.createElement("div");
+        texte.className = "stories-ligne-texte";
+        texte.textContent = maStory.contenu;
+        apercu.appendChild(texte);
+      }
+      if (maStory.media_url) {
+        const image = document.createElement("img");
+        image.className = "stories-ligne-image";
+        image.src = maStory.media_url;
+        image.alt = "Photo de ma story";
+        image.loading = "lazy";
+        image.decoding = "async";
+        apercu.appendChild(image);
+      }
+      if (apercu.childNodes.length > 0) {
+        infos.appendChild(apercu);
+      }
+
+      const pied = document.createElement("div");
+      pied.className = "stories-ligne-pied";
+
+      const nbVues = Number(maStory.nb_vues) || 0;
+      const vues = document.createElement("span");
+      vues.className = "stories-ligne-vues";
+      vues.textContent = nbVues + " vue" + (nbVues > 1 ? "s" : "");
+      pied.appendChild(vues);
+
+      const supprimer = document.createElement("button");
+      supprimer.type = "button";
+      supprimer.className = "stories-ligne-btn-supprimer";
+      supprimer.dataset.actionStory = "supprimer";
+      supprimer.dataset.storyId = maStory.id;
+      const armee = !!(suppressionCarteArmee && suppressionCarteArmee.id === maStory.id);
+      if (armee) {
+        supprimer.classList.add("confirmer");
+        supprimer.textContent = "Confirmer ?";
+        supprimer.setAttribute("aria-label", "Confirmer la suppression de ma story");
+      } else {
+        supprimer.textContent = "Supprimer";
+        supprimer.setAttribute("aria-label", "Supprimer ma story");
+      }
+      pied.appendChild(supprimer);
+
+      infos.appendChild(pied);
+    }
+
+    carte.appendChild(avatar);
+    carte.appendChild(infos);
+    conteneur.appendChild(carte);
+  }
+
+  // --- Affichage : statuts des amis (récents / consultés) ---
+  function afficherStories() {
+    afficherMonStatutStory();
+
+    const recents = $("stories-recents");
+    const consultes = $("stories-consultes");
+    const videRecents = $("stories-recents-vide");
+    const videConsultes = $("stories-consultes-vide");
+    recents.replaceChildren();
+    consultes.replaceChildren();
+
+    if (!storiesChargees) {
+      recents.classList.add("cache");
+      consultes.classList.add("cache");
+      videRecents.classList.add("cache");
+      videConsultes.classList.add("cache");
+      return;
+    }
+
+    const groupes = grouperStoriesParAuteur(storiesAmis);
+    // Un ami est « récent » tant qu'au moins une de ses stories n'a pas été vue.
+    const groupesRecents = groupes.filter((groupe) => groupe.some((s) => !s.deja_vue_par_moi));
+    const groupesConsultes = groupes.filter((groupe) => groupe.every((s) => s.deja_vue_par_moi));
+
+    remplirListeStories(recents, videRecents, groupesRecents, false);
+    remplirListeStories(consultes, videConsultes, groupesConsultes, true);
+  }
+
+  function remplirListeStories(conteneur, vide, groupes, dejaVue) {
+    if (groupes.length === 0) {
+      vide.classList.remove("cache");
+      conteneur.classList.add("cache");
+      return;
+    }
+    vide.classList.add("cache");
+    conteneur.classList.remove("cache");
+    groupes.forEach((groupe) => {
+      conteneur.appendChild(creerLigneStatut(groupe, dejaVue));
+    });
+  }
+
+  // Une ligne = un ami (avec toutes ses stories à la suite quand on l'ouvre).
+  function creerLigneStatut(groupe, dejaVue) {
+    const derniere = groupe[groupe.length - 1];
+    const pseudo = derniere.auteur_pseudo || "?";
+    const auteurId = String(derniere.auteur_id || pseudo);
+
+    const ligne = document.createElement("div");
+    ligne.className = "stories-ligne stories-ligne-ami" + (dejaVue ? " stories-ligne-vue" : "");
+    ligne.dataset.actionStory = "ouvrir-ami";
+    ligne.dataset.storyAuteurId = auteurId;
+    ligne.setAttribute("role", "button");
+    ligne.tabIndex = 0;
+    ligne.setAttribute("aria-label", "Voir la story de @" + pseudo);
+
+    const avatarWrap = document.createElement("span");
+    avatarWrap.className = "stories-avatar stories-avatar-ami" + (dejaVue ? " stories-avatar-vue" : "");
+    avatarWrap.appendChild(creerAvatarAmis(pseudo, derniere.auteur_avatar_url));
+
+    const infos = document.createElement("div");
+    infos.className = "stories-ligne-infos";
+
+    const titre = document.createElement("div");
+    titre.className = "stories-ligne-titre";
+    titre.textContent = "@" + pseudo;
+    infos.appendChild(titre);
+
+    const sous = document.createElement("div");
+    sous.className = "stories-ligne-sous";
+    sous.textContent = dejaVue ? "Voir" : formaterHeureCourte(derniere.created_at);
+    infos.appendChild(sous);
+
+    const actions = document.createElement("div");
+    actions.className = "stories-ligne-actions";
+
+    const repondre = document.createElement("button");
+    repondre.type = "button";
+    repondre.className = "stories-ligne-btn-repondre";
+    repondre.textContent = "Répondre";
+    repondre.dataset.actionStory = "repondre";
+    repondre.setAttribute("aria-label", "Répondre à la story de @" + pseudo);
+    actions.appendChild(repondre);
+
+    ligne.appendChild(avatarWrap);
+    ligne.appendChild(infos);
+    ligne.appendChild(actions);
+    return ligne;
+  }
+
+  // --- Répondre à une story (la messagerie privée arrive à l'étape 6) ---
+  function repondreStory() {
+    toastAmis("La réponse à une story sera disponible avec la messagerie privée (étape 6).", "", 4000);
+  }
+
+  // --- Ouvrir les stories (les miennes ou celles d'un ami) ---
+  function ouvrirMesStories() {
+    if (!maStory) return;
+    desarmerSuppressionCarte();
+    let liste = mesStoriesListe;
+    if (liste.length === 0) {
+      liste = [Object.assign({}, maStory, {
+        est_mienne: true,
+        auteur_pseudo: monPseudo(),
+        auteur_avatar_url: monAvatarUrl()
+      })];
+    }
+    ouvrirStoryPleinEcran(liste, 0);
+  }
+
+  function ouvrirStoriesAmi(auteurId) {
+    if (!auteurId) return;
+    const groupe = grouperStoriesParAuteur(storiesAmis)
+      .find((g) => String(g[0].auteur_id || g[0].auteur_pseudo) === String(auteurId));
+    if (!groupe || groupe.length === 0) return;
+    // On commence par la première story non vue de cet ami.
+    const premiereNonVue = groupe.findIndex((s) => !s.deja_vue_par_moi);
+    ouvrirStoryPleinEcran(groupe, premiereNonVue >= 0 ? premiereNonVue : 0);
+  }
+
+  // --- Supprimer une de mes stories ---
+  async function supprimerMaStory(storyId) {
+    if (!utilisateurCourant || !storyId || suppressionStoryEnCours) return false;
+    const uid = utilisateurCourant.id;
+    suppressionStoryEnCours = storyId;
+    try {
+      const data = await appelAmis("supprimer_mon_story", { p_story_id: storyId });
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) return false;
+      const storySupprimee = (maStory && maStory.id === storyId)
+        ? maStory
+        : mesStoriesListe.find((s) => s.id === storyId);
+      const mediaUrl = (data && data.media_url) || (storySupprimee && storySupprimee.media_url) || null;
+      await supprimerFichierStory(mediaUrl);
+      if (!utilisateurCourant || utilisateurCourant.id !== uid) return false;
+      // On retire tout de suite la story des listes locales.
+      mesStoriesListe = mesStoriesListe.filter((s) => s.id !== storyId);
+      if (maStory && maStory.id === storyId) {
+        maStory = null;
+      }
+      toastAmis("Story supprimée.", "succes", 3000);
+      return true;
+    } catch (erreur) {
+      if (utilisateurCourant && utilisateurCourant.id === uid) {
+        toastAmis(messageErreurAmis(erreur), "erreur", 4500);
+      }
+      return false;
+    } finally {
+      if (suppressionStoryEnCours === storyId) {
+        suppressionStoryEnCours = null;
+      }
+    }
+  }
+
+  // Bouton « Supprimer » de la carte Mon statut : un 2e clic confirme (pas de suppression accidentelle).
+  async function supprimerMaStoryDepuisCarte(storyId) {
+    if (!storyId || suppressionStoryEnCours) return;
+    if (!suppressionCarteArmee || suppressionCarteArmee.id !== storyId) {
+      desarmerSuppressionCarte();
+      const minuteur = setTimeout(() => {
+        desarmerSuppressionCarte();
+        if (utilisateurCourant) {
+          afficherMonStatutStory();
+        }
+      }, 3000);
+      suppressionCarteArmee = { id: storyId, minuteur };
+      afficherMonStatutStory();
+      return;
+    }
+    desarmerSuppressionCarte();
+    const ok = await supprimerMaStory(storyId);
+    if (!utilisateurCourant) return;
+    if (ok) {
+      await chargerStories(true);
+    } else {
+      afficherMonStatutStory();
+    }
+  }
+
+  // --- Écouteurs de l'onglet Stories (délégation : un seul écouteur par zone) ---
+  function estActivationClavier(evenement) {
+    return evenement.key === "Enter" || evenement.key === " ";
+  }
+
+  function gererActionStories(evenement) {
+    const cible = evenement.target.closest("[data-action-story]");
+    if (!cible || !utilisateurCourant) return;
+    if (evenement.type === "keydown") {
+      // Clavier : uniquement quand la carte elle-même a le focus (pas les boutons).
+      if (cible !== evenement.target || !estActivationClavier(evenement)) return;
+      evenement.preventDefault();
+    }
+    const action = cible.dataset.actionStory;
+    if (action === "creer") {
+      ouvrirDialogueCreationStory();
+    } else if (action === "supprimer") {
+      supprimerMaStoryDepuisCarte(cible.dataset.storyId);
+    } else if (action === "ouvrir-mon-statut") {
+      ouvrirMesStories();
+    } else if (action === "ouvrir-ami") {
+      ouvrirStoriesAmi(cible.dataset.storyAuteurId);
+    } else if (action === "repondre") {
+      repondreStory();
+    }
+  }
+
+  ["stories-mon-statut", "stories-recents", "stories-consultes"].forEach((id) => {
+    const zone = $(id);
+    zone.addEventListener("click", gererActionStories);
+    zone.addEventListener("keydown", gererActionStories);
+  });
+
+  $("btn-creer-story").addEventListener("click", () => {
+    ouvrirDialogueCreationStory();
+  });
+
+  // --- Compression d'une photo de story : 1080 px de large max, qualité 0,85, 3 Mo max ---
+  function compresserPhotoStory(fichier) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(fichier);
+      const image = new Image();
+      image.onload = () => {
+        let libere = false;
+        const liberer = () => {
+          if (!libere) {
+            libere = true;
+            URL.revokeObjectURL(url);
+          }
+        };
+        try {
+          const largeur = image.naturalWidth || image.width;
+          const hauteur = image.naturalHeight || image.height;
+          if (!largeur || !hauteur) {
+            liberer();
+            reject(new Error("IMAGE_INVALIDE"));
+            return;
+          }
+          const echelle = Math.min(1, LARGEUR_MAX_PHOTO_STORY / largeur);
+          const newW = Math.max(1, Math.round(largeur * echelle));
+          const newH = Math.max(1, Math.round(hauteur * echelle));
+          const canvas = document.createElement("canvas");
+          canvas.width = newW;
+          canvas.height = newH;
+          const contexte = canvas.getContext("2d");
+          if (!contexte) {
+            liberer();
+            reject(new Error("IMAGE_INVALIDE"));
+            return;
+          }
+          contexte.imageSmoothingEnabled = true;
+          contexte.imageSmoothingQuality = "high";
+          contexte.drawImage(image, 0, 0, newW, newH);
+          liberer();
+          let type = "image/webp";
+          try {
+            if (canvas.toDataURL("image/webp").indexOf("data:image/webp") !== 0) {
+              type = "image/jpeg";
+            }
+          } catch (erreur) {
+            type = "image/jpeg";
+          }
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              reject(new Error("IMAGE_INVALIDE"));
+              return;
+            }
+            if (blob.size > TAILLE_MAX_PHOTO_STORY) {
+              reject(new Error("PHOTO_TROP_LOURDE"));
+              return;
+            }
+            resolve({ blob, type: blob.type || type });
+          }, type, 0.85);
+        } catch (erreur) {
+          liberer();
+          reject(new Error("IMAGE_INVALIDE"));
+        }
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("IMAGE_INVALIDE"));
+      };
+      image.src = url;
+    });
+  }
+
+  // --- Dialogue de création d'une story (texte + photo optionnelle) ---
+  function fermerDialogueCreationStory(force) {
+    if (!dialogueCreationStory) return;
+    if (creationStoryEnCours && force !== true) return;
+    const fond = dialogueCreationStory;
+    dialogueCreationStory = null;
+    if (fond.parentNode) {
+      fond.parentNode.removeChild(fond);
+    }
+    if (force !== true) {
+      const bouton = $("btn-creer-story");
+      if (bouton) bouton.focus({ preventScroll: true });
+    }
+  }
+
+  function ouvrirDialogueCreationStory() {
+    if (!utilisateurCourant || dialogueCreationStory) return;
+    desarmerSuppressionCarte();
+
+    const fond = document.createElement("div");
+    fond.className = "amis-story-fond";
+
+    const dialogue = document.createElement("div");
+    dialogue.className = "amis-dialogue-story";
+    dialogue.setAttribute("role", "dialog");
+    dialogue.setAttribute("aria-modal", "true");
+    dialogue.setAttribute("aria-labelledby", "story-dialogue-titre");
+    dialogue.innerHTML = `
+      <h3 id="story-dialogue-titre" class="amis-dialogue-titre">Créer une story</h3>
+      <p class="amis-dialogue-aide">Ta story sera visible par tes amis pendant 24 h.</p>
+      <label class="amis-sr-only" for="story-texte">Texte de la story</label>
+      <textarea id="story-texte" rows="3" placeholder="Quelque chose à partager... (300 caractères max)"></textarea>
+      <div class="amis-story-photo-pick">
+        <button type="button" id="btn-story-photo" class="amis-story-photo-btn"><span aria-hidden="true">📷</span> Ajouter une photo</button>
+        <input id="story-photo" class="amis-story-fichier" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+        <span id="story-photo-nom" class="amis-story-photo-nom"></span>
+      </div>
+      <p id="story-texte-compteur" class="amis-story-compteur">0/300</p>
+      <p id="story-message" class="message" role="alert" aria-live="assertive"></p>
+      <div class="amis-dialogue-actions">
+        <button type="button" class="amis-dialogue-btn amis-dialogue-btn-annuler" data-story-dialogue="annuler">Annuler</button>
+        <button type="button" class="amis-dialogue-btn amis-dialogue-btn-principal" data-story-dialogue="creer">Publier</button>
+      </div>
+    `;
+
+    fond.appendChild(dialogue);
+    document.body.appendChild(fond);
+    dialogueCreationStory = fond;
+
+    const champTexte = dialogue.querySelector("#story-texte");
+    const compteur = dialogue.querySelector("#story-texte-compteur");
+    const boutonPhoto = dialogue.querySelector("#btn-story-photo");
+    const inputPhoto = dialogue.querySelector("#story-photo");
+    const nomPhoto = dialogue.querySelector("#story-photo-nom");
+    const message = dialogue.querySelector("#story-message");
+    const boutonAnnuler = dialogue.querySelector('[data-story-dialogue="annuler"]');
+    const boutonPublier = dialogue.querySelector('[data-story-dialogue="creer"]');
+    let fichierPhoto = null;
+
+    const majCompteurStory = () => {
+      const longueur = [...champTexte.value].length;
+      compteur.textContent = longueur + "/" + MAX_CONTENU_STORY;
+      compteur.classList.toggle("limite", longueur > MAX_CONTENU_STORY);
+    };
+
+    champTexte.addEventListener("input", () => {
+      majCompteurStory();
+      viderMessage(message);
+    });
+
+    boutonPhoto.addEventListener("click", () => {
+      if (!creationStoryEnCours) inputPhoto.click();
+    });
+
+    inputPhoto.addEventListener("change", () => {
+      fichierPhoto = (inputPhoto.files && inputPhoto.files[0]) || null;
+      nomPhoto.textContent = fichierPhoto ? fichierPhoto.name : "";
+      viderMessage(message);
+    });
+
+    boutonAnnuler.addEventListener("click", () => {
+      fermerDialogueCreationStory();
+    });
+
+    fond.addEventListener("click", (evenement) => {
+      if (evenement.target === fond) {
+        fermerDialogueCreationStory();
+      }
+    });
+
+    boutonPublier.addEventListener("click", async () => {
+      if (creationStoryEnCours) return;
+      const uid = utilisateurCourant ? utilisateurCourant.id : null;
+      if (!uid) return;
+      const contenu = champTexte.value.trim();
+      if ([...contenu].length > MAX_CONTENU_STORY) {
+        afficherMessage(message, "Le texte fait plus de 300 caractères.", "erreur");
+        champTexte.focus();
+        return;
+      }
+      if (!contenu && !fichierPhoto) {
+        afficherMessage(message, "Ajoute du texte ou une photo.", "erreur");
+        champTexte.focus();
+        return;
+      }
+
+      creationStoryEnCours = true;
+      boutonPublier.disabled = true;
+      boutonPublier.textContent = "Publication...";
+      boutonAnnuler.disabled = true;
+      boutonPhoto.disabled = true;
+      viderMessage(message);
+
+      let cheminEnvoye = null;
+      let photoEnvoyee = false;
+      try {
+        let mediaUrl = null;
+        if (fichierPhoto) {
+          if (fichierPhoto.type && !/^image\//i.test(fichierPhoto.type)) {
+            throw new Error("IMAGE_INVALIDE");
+          }
+          const compresse = await compresserPhotoStory(fichierPhoto);
+          if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+          const type = compresse.type || "image/webp";
+          const extension = type === "image/jpeg" ? "jpg" : (type === "image/png" ? "png" : "webp");
+          const chemin = uid + "/stories/" + Date.now() + "-" + Math.floor(Math.random() * 1000000) + "." + extension;
+          const { error: erreurEnvoi } = await supabase.storage
+            .from("avatars")
+            .upload(chemin, compresse.blob, { contentType: type, upsert: false, cacheControl: "3600" });
+          if (erreurEnvoi) {
+            throw new Error("ENVOI_PHOTO_ECHOUE");
+          }
+          cheminEnvoye = chemin;
+          photoEnvoyee = true;
+          const { data: donneesUrl } = supabase.storage.from("avatars").getPublicUrl(chemin);
+          mediaUrl = donneesUrl && donneesUrl.publicUrl ? donneesUrl.publicUrl : null;
+          if (!mediaUrl) {
+            throw new Error("ENVOI_PHOTO_ECHOUE");
+          }
+        }
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        await appelAmis("creer_story", { p_contenu: contenu || null, p_media_url: mediaUrl });
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        creationStoryEnCours = false;
+        fermerDialogueCreationStory();
+        toastAmis("Story publiée ✅", "succes", 3000);
+        await chargerStories(true);
+      } catch (erreur) {
+        // La photo a été envoyée mais la story n'a pas pu être créée : on retire le fichier orphelin.
+        if (photoEnvoyee && cheminEnvoye) {
+          try {
+            await supabase.storage.from("avatars").remove([cheminEnvoye]);
+          } catch (erreurNettoyage) {
+            // Nettoyage non bloquant.
+          }
+        }
+        if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+        const code = erreur && erreur.message ? erreur.message : String(erreur || "");
+        let texte;
+        if (code.indexOf("IMAGE_INVALIDE") !== -1) {
+          texte = "Impossible de lire cette image. Essaie une autre photo.";
+        } else if (code.indexOf("PHOTO_TROP_LOURDE") !== -1) {
+          texte = "Photo trop lourde (3 Mo maximum).";
+        } else if (code.indexOf("ENVOI_PHOTO_ECHOUE") !== -1) {
+          texte = "Impossible d'envoyer la photo. Vérifie ta connexion et réessaie.";
+        } else {
+          texte = messageErreurAmis(erreur);
+        }
+        afficherMessage(message, texte, "erreur");
+      } finally {
+        creationStoryEnCours = false;
+        boutonPublier.disabled = false;
+        boutonPublier.textContent = "Publier";
+        boutonAnnuler.disabled = false;
+        boutonPhoto.disabled = false;
+      }
+    });
+
+    champTexte.focus();
+  }
+
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && dialogueCreationStory) {
+      evenement.preventDefault();
+      fermerDialogueCreationStory();
+    }
+  });
+
+  // --- Visionneuse plein écran ---
+  function ouvrirStoryPleinEcran(liste, index) {
+    if (!utilisateurCourant || !Array.isArray(liste) || liste.length === 0) return;
+    const depart = Math.max(0, Math.min(Number(index) || 0, liste.length - 1));
+    storyListe = liste.slice();
+    storyOuverte = true;
+    menuStoryOuvert = false;
+    masquerMenuStory();
+    const actif = document.activeElement;
+    focusAvantStory = actif && actif !== document.body ? actif : null;
+    document.body.classList.add("story-ouverte");
+    $("ecran-story").classList.remove("cache");
+    afficherStory(depart);
+    const boutonFermer = $("btn-fermer-story");
+    if (boutonFermer) boutonFermer.focus({ preventScroll: true });
+  }
+
+  function fermerStoryPleinEcran(recharger) {
+    const etaitOuverte = storyOuverte;
+    storyOuverte = false;
+    arreterProgression();
+    masquerMenuStory();
+    storyListe = [];
+    storyIndex = 0;
+    appuiDebut = 0;
+    appuiAnnuleClic = false;
+    $("ecran-story").classList.add("cache");
+    $("story-contenu").replaceChildren();
+    $("story-barre-progression").style.width = "0%";
+    document.body.classList.remove("story-ouverte");
+    if (etaitOuverte && focusAvantStory && document.contains(focusAvantStory) &&
+        typeof focusAvantStory.focus === "function") {
+      try {
+        focusAvantStory.focus({ preventScroll: true });
+      } catch (erreur) {
+        // Rien à faire : le focus reste où il est.
+      }
+    }
+    focusAvantStory = null;
+    // Les stories des amis affichées viennent d'être vues : on recharge pour les déplacer
+    // dans « Statuts consultés » (après que les vues ont bien été enregistrées).
+    if (etaitOuverte && recharger !== false && utilisateurCourant) {
+      const attentes = [...marquagesStoriesEnCours];
+      Promise.allSettled(attentes).then(() => {
+        if (utilisateurCourant && !storyOuverte) {
+          chargerStories(true);
+        }
+      });
+    }
+  }
+
+  function afficherStory(index) {
+    if (!storyOuverte || !storyListe[index]) return;
+    storyIndex = index;
+    const story = storyListe[index];
+    const estMienne = !!story.est_mienne;
+
+    masquerMenuStory();
+    appuiDebut = 0;
+    appuiAnnuleClic = false;
+
+    $("story-auteur-pseudo").textContent = estMienne ? "Mon statut" : "@" + (story.auteur_pseudo || "?");
+    $("story-heure").textContent = formaterHeureCourte(story.created_at);
+
+    const pseudo = estMienne ? monPseudo() : story.auteur_pseudo;
+    const avatarUrl = estMienne ? monAvatarUrl() : story.auteur_avatar_url;
+    const avatar = $("story-avatar");
+    avatar.textContent = initialeAvatar(pseudo);
+    if (avatarUrl) {
+      const image = document.createElement("img");
+      image.src = avatarUrl;
+      image.alt = "";
+      image.decoding = "async";
+      image.addEventListener("error", () => {
+        avatar.replaceChildren();
+        avatar.textContent = initialeAvatar(pseudo);
+      });
+      avatar.replaceChildren(image);
+    }
+
+    const contenu = $("story-contenu");
+    contenu.replaceChildren();
+    if (story.contenu) {
+      const texte = document.createElement("div");
+      texte.className = "story-contenu-texte";
+      texte.textContent = story.contenu;
+      contenu.appendChild(texte);
+    }
+    if (story.media_url) {
+      const image = document.createElement("img");
+      image.className = "story-contenu-image";
+      image.src = story.media_url;
+      image.alt = story.contenu ? "Photo de la story" : "Photo de story";
+      image.decoding = "async";
+      contenu.appendChild(image);
+    }
+    // Précharge la photo de la story suivante pour un enchaînement fluide.
+    const suivante = storyListe[index + 1];
+    if (suivante && suivante.media_url) {
+      const prechargement = new Image();
+      prechargement.src = suivante.media_url;
+    }
+
+    // ⋮ (supprimer) uniquement sur mes stories ; « Répondre » uniquement sur celles des amis.
+    $("btn-menu-story").classList.toggle("cache", !estMienne);
+    $("btn-repondre-story").classList.toggle("cache", estMienne);
+
+    // Une story d'ami est enregistrée comme vue dès qu'elle s'affiche (une seule fois côté serveur).
+    if (!estMienne) {
+      marquerStoryVuee(story);
+    }
+
+    progressionDeja = 0;
+    storyEnPause = false;
+    $("story-barre-progression").style.width = "0%";
+    lancerProgression();
+  }
+
+  function marquerStoryVuee(story) {
+    if (!story || story.est_mienne || story.deja_vue_par_moi || story._vueSignalee) return;
+    if (!utilisateurCourant) return;
+    story._vueSignalee = true;
+    const promesse = (async () => {
+      try {
+        await supabase.rpc("marquer_story_vuee", { p_story_id: story.id });
+        story.deja_vue_par_moi = true;
+        story.nb_vues = (Number(story.nb_vues) || 0) + 1;
+      } catch (erreur) {
+        // Story expirée ou amitié perdue : on pourra réessayer plus tard.
+        story._vueSignalee = false;
+      }
+    })();
+    marquagesStoriesEnCours.add(promesse);
+    promesse.then(() => marquagesStoriesEnCours.delete(promesse));
+  }
+
+  // --- Barre de progression (6 s par story) ---
+  function lancerProgression() {
+    if (animationProgression) {
+      cancelAnimationFrame(animationProgression);
+      animationProgression = null;
+    }
+    storyEnPause = false;
+    progressionDebut = performance.now();
+    $("story-barre-progression").style.width =
+      Math.min(100, (progressionDeja / DUREE_STORY) * 100).toFixed(2) + "%";
+    animationProgression = requestAnimationFrame(boucleProgression);
+  }
+
+  function boucleProgression(maintenant) {
+    if (!storyOuverte || storyEnPause) {
+      animationProgression = null;
+      return;
+    }
+    const ecoule = progressionDeja + (maintenant - progressionDebut);
+    const pourcentage = Math.min(100, (ecoule / DUREE_STORY) * 100);
+    $("story-barre-progression").style.width = pourcentage.toFixed(2) + "%";
+    if (ecoule >= DUREE_STORY) {
+      animationProgression = null;
+      storySuivante();
+      return;
+    }
+    animationProgression = requestAnimationFrame(boucleProgression);
+  }
+
+  function arreterProgression() {
+    if (animationProgression) {
+      cancelAnimationFrame(animationProgression);
+      animationProgression = null;
+    }
+    storyEnPause = false;
+    progressionDeja = 0;
+  }
+
+  function mettreEnPause() {
+    if (!storyOuverte || storyEnPause) return;
+    storyEnPause = true;
+    progressionDeja = Math.min(DUREE_STORY, progressionDeja + (performance.now() - progressionDebut));
+    if (animationProgression) {
+      cancelAnimationFrame(animationProgression);
+      animationProgression = null;
+    }
+  }
+
+  function reprendreProgression() {
+    if (!storyOuverte || !storyEnPause) return;
+    storyEnPause = false;
+    progressionDebut = performance.now();
+    animationProgression = requestAnimationFrame(boucleProgression);
+  }
+
+  function storySuivante() {
+    if (!storyOuverte) return;
+    if (storyIndex + 1 < storyListe.length) {
+      afficherStory(storyIndex + 1);
+    } else {
+      fermerStoryPleinEcran();
+    }
+  }
+
+  function storyPrecedente() {
+    if (!storyOuverte) return;
+    if (storyIndex > 0) {
+      afficherStory(storyIndex - 1);
+    } else {
+      // Déjà sur la première story : on la remet simplement au début.
+      afficherStory(0);
+    }
+  }
+
+  // --- Menu ⋮ de ma story (supprimer) ---
+  function ouvrirMenuStory() {
+    if (!storyOuverte) return;
+    const story = storyListe[storyIndex];
+    if (!story || !story.est_mienne) return;
+    menuStoryOuvert = true;
+    $("story-menu-actions").classList.remove("cache");
+    $("btn-menu-story").setAttribute("aria-expanded", "true");
+    mettreEnPause();
+    const bouton = $("btn-supprimer-story");
+    if (bouton) bouton.focus({ preventScroll: true });
+  }
+
+  function masquerMenuStory() {
+    menuStoryOuvert = false;
+    $("story-menu-actions").classList.add("cache");
+    $("btn-menu-story").setAttribute("aria-expanded", "false");
+  }
+
+  async function supprimerStoryVisionnee() {
+    const story = storyListe[storyIndex];
+    if (!story || !story.est_mienne || !storyOuverte) return;
+    if (suppressionStoryEnCours) return;
+    masquerMenuStory();
+    mettreEnPause();
+    const ok = await supprimerMaStory(story.id);
+    if (!storyOuverte) {
+      if (ok) chargerStories(true);
+      return;
+    }
+    if (!ok) {
+      reprendreProgression();
+      return;
+    }
+    const position = storyListe.findIndex((s) => s.id === story.id);
+    if (position !== -1) {
+      storyListe.splice(position, 1);
+    }
+    if (storyListe.length === 0) {
+      fermerStoryPleinEcran();
+      return;
+    }
+    afficherStory(Math.min(storyIndex, storyListe.length - 1));
+    chargerStories(true);
+  }
+
+  // --- Écouteurs de la visionneuse ---
+  $("btn-fermer-story").addEventListener("click", () => {
+    fermerStoryPleinEcran();
+  });
+
+  $("btn-menu-story").addEventListener("click", () => {
+    if (!storyOuverte) return;
+    if (menuStoryOuvert) {
+      masquerMenuStory();
+      reprendreProgression();
+      $("btn-menu-story").focus({ preventScroll: true });
+    } else {
+      ouvrirMenuStory();
+    }
+  });
+
+  $("btn-annuler-menu-story").addEventListener("click", () => {
+    masquerMenuStory();
+    reprendreProgression();
+    $("btn-menu-story").focus({ preventScroll: true });
+  });
+
+  $("btn-supprimer-story").addEventListener("click", () => {
+    supprimerStoryVisionnee();
+  });
+
+  $("btn-repondre-story").addEventListener("click", () => {
+    if (!storyOuverte) return;
+    const story = storyListe[storyIndex];
+    if (story && !story.est_mienne) {
+      repondreStory();
+    }
+  });
+
+  // Clic sur les côtés : story précédente (gauche) ou suivante (droite).
+  $("ecran-story").addEventListener("click", (evenement) => {
+    if (!storyOuverte) return;
+    if (evenement.target.closest("button")) return;
+    if (evenement.target.closest("#story-menu-actions")) return;
+    if (appuiAnnuleClic) {
+      appuiAnnuleClic = false;
+      return;
+    }
+    if (menuStoryOuvert) {
+      masquerMenuStory();
+      reprendreProgression();
+      return;
+    }
+    const largeur = $("ecran-story").clientWidth || window.innerWidth;
+    const x = evenement.clientX;
+    if (x < largeur / 3) {
+      storyPrecedente();
+    } else if (x > (largeur * 2) / 3) {
+      storySuivante();
+    }
+  });
+
+  // Appui maintenu : pause ; on relâche : reprise (sans changer de story si l'appui a duré).
+  $("ecran-story").addEventListener("pointerdown", (evenement) => {
+    if (!storyOuverte) return;
+    if (evenement.target.closest("button") || evenement.target.closest("#story-menu-actions")) return;
+    if (evenement.pointerType === "mouse" && evenement.button !== 0) return;
+    appuiDebut = performance.now();
+    appuiAnnuleClic = false;
+    mettreEnPause();
+  });
+
+  function relacherAppuiStory() {
+    if (!storyOuverte || !appuiDebut) return;
+    if (performance.now() - appuiDebut > 350) {
+      appuiAnnuleClic = true;
+    }
+    appuiDebut = 0;
+    if (!menuStoryOuvert) {
+      reprendreProgression();
+    }
+  }
+
+  $("ecran-story").addEventListener("pointerup", relacherAppuiStory);
+  $("ecran-story").addEventListener("pointercancel", () => {
+    appuiDebut = 0;
+    if (storyOuverte && !menuStoryOuvert) {
+      reprendreProgression();
+    }
+  });
+  $("ecran-story").addEventListener("pointerleave", () => {
+    if (appuiDebut) {
+      relacherAppuiStory();
+    }
+  });
+
+  document.addEventListener("keydown", (evenement) => {
+    if (!storyOuverte) return;
+    if (evenement.key === "Escape") {
+      evenement.preventDefault();
+      if (menuStoryOuvert) {
+        masquerMenuStory();
+        reprendreProgression();
+        $("btn-menu-story").focus({ preventScroll: true });
+      } else {
+        fermerStoryPleinEcran();
+      }
+    } else if (evenement.key === "ArrowLeft") {
+      evenement.preventDefault();
+      storyPrecedente();
+    } else if (evenement.key === "ArrowRight") {
+      evenement.preventDefault();
+      storySuivante();
+    }
+  });
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -2883,9 +3982,11 @@
       viderMessage($("msg-copier"));
       viderMessage($("msg-flammer"));
       montrerEcran("connecte");
-      // Nouveau compte : on repart d'un onglet Amis vierge et on écoute le temps réel.
+      // Nouveau compte : on repart d'un onglet Amis et d'un onglet Stories vierges,
+      // et on écoute le temps réel des amis.
       if (!etaitConnecte) {
         reinitialiserAmis();
+        reinitialiserStories();
         abonnerAmis();
       }
       // Rouvre le dernier onglet utilisé, sinon Messages.
@@ -2907,6 +4008,7 @@
       majCompteurChat();
       reinitialiserMascotte();
       reinitialiserProfil();
+      reinitialiserStories();
       reinitialiserAmis();
       $("pseudo-affiche").textContent = "";
       afficherEtatFlamme();
