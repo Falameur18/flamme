@@ -13,7 +13,7 @@ La source de vérité est `docs/PRD.md`. Les idées hors V1 vont dans `docs/BACK
 
 ## Périmètre
 - Rien hors `docs/PRD.md`. Toute idée nouvelle va dans `docs/BACKLOG.md`, pas dans le code.
-- Depuis le 23/12/2026 : le PRD de la **version bêta** (réseau social privé : 4 onglets, profil, amis,
+- Depuis le 23/12/2026 : le PRD de la **version bêta** (réseau social privé : 5 onglets dont Stories, profil, amis,
   bloquer/signaler, stories texte + photo 24 h, messages privés + Groupe Flamme texte 24 h,
   notifications internes) remplace la V1. Ce qui est hors bêta est listé dans `docs/BACKLOG.md` (V2).
 - Pas de dépendance, de service payant ou d'outil en plus sans accord explicite.

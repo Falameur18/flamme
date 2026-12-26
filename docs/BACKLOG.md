@@ -33,7 +33,7 @@ planifiée dans une version.
 | Idée | Proposée par | Date | Raison |
 |---|---|---|---|
 | Fil « Publications » (onglet du profil sur la maquette) | Maquette Profil | 23/12/2026 | Contraire au principe « pas de fil d'actualité / pas de publications publiques » |
-| 5e onglet « Stories » (maquette) | Maquettes Messages / Amis / Profil | 23/12/2026 | Le texte tranche pour 4 onglets ; les stories restent dans Amis et Profil |
+| 5e onglet « Stories » (maquette) | Maquettes Messages / Amis / Profil | 25/12/2026 | Finalement retenu dans la version bêta : onglet **Stories** dédié, validé par l'utilisateur le 25/12/2026 |
 | Bouton « Créer un groupe » générique (maquette Messages) | Maquette Messages | 23/12/2026 | Le cahier des charges limite les groupes aux Groupes Flamme de 4 |
 | Chat individuel (DM) | Moi | 21/12/2026 | Passé dans la version bêta |
 | Stories | Moi | 21/12/2026 | Passées dans la version bêta (texte + photo, 24 h) |
