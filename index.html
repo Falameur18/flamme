@@ -66,11 +66,36 @@
       </header>
 
       <div class="panneaux">
-        <!-- Onglet Messages -->
-        <section id="onglet-messages" class="panneau panneau-bientot cache" aria-label="Messages">
-          <span class="bientot-icone" aria-hidden="true">💬</span>
-          <h3>Messages</h3>
-          <p class="bientot-texte">Bientôt : tes discussions privées et le chat de tes groupes, ici.</p>
+        <!-- Onglet Messages (bêta, étape 6) : discussions privées + groupes -->
+        <section id="onglet-messages" class="panneau panneau-messages cache" aria-label="Messages">
+          <header class="messages-entete">
+            <span class="messages-logo" aria-hidden="true">💬</span>
+            <h3 class="messages-titre">Messages</h3>
+          </header>
+
+          <!-- Sous-onglets : Discussions privées / Groupes -->
+          <div class="messages-filtres" role="tablist" aria-label="Type de conversation">
+            <button id="messages-filtre-discussions" class="messages-filtre actif" type="button" role="tab"
+                    aria-selected="true" aria-controls="messages-liste-discussions"
+                    data-filtre-messages="discussions">Discussions</button>
+            <button id="messages-filtre-groupes" class="messages-filtre" type="button" role="tab"
+                    aria-selected="false" aria-controls="messages-liste-groupes"
+                    data-filtre-messages="groupes">Groupes</button>
+          </div>
+
+          <p id="messages-chargement" class="messages-vide messages-chargement" role="status">Chargement de tes conversations…</p>
+
+          <!-- Discussions privées (amis acceptés uniquement) -->
+          <section id="messages-liste-discussions" class="messages-section" role="tabpanel" aria-labelledby="messages-filtre-discussions">
+            <ul id="messages-discussions" class="messages-liste"></ul>
+            <p id="messages-discussions-vide" class="messages-vide cache">Ajoute des amis pour commencer une discussion privée.</p>
+          </section>
+
+          <!-- Groupes (Groupe Flamme de 4, messages expirés après 24 h) -->
+          <section id="messages-liste-groupes" class="messages-section cache" role="tabpanel" aria-labelledby="messages-filtre-groupes">
+            <ul id="messages-groupes" class="messages-liste"></ul>
+            <p id="messages-groupes-vide" class="messages-vide cache">Tu n'as pas encore de groupe. Crée ton groupe de 4 dans l'onglet Flamme.</p>
+          </section>
         </section>
 
         <!-- Onglet Amis (thème sombre fidèle à la maquette) -->
@@ -399,12 +424,15 @@
       <p id="msg-profil" class="message profil-toast" role="status" aria-live="polite"></p>
       <!-- Confirmation des actions Amis (pastille flottante au-dessus de la barre) -->
       <p id="msg-amis" class="message amis-toast" role="status" aria-live="polite"></p>
+      <!-- Confirmation des actions Messages (pastille flottante au-dessus de la barre) -->
+      <p id="msg-messages" class="message messages-toast" role="status" aria-live="polite"></p>
 
       <!-- Barre des 5 onglets principaux -->
       <nav class="barre-onglets" aria-label="Onglets principaux">
         <button class="onglet" data-onglet="messages" type="button">
           <span class="onglet-icone" aria-hidden="true">💬</span>
           <span class="onglet-nom">Messages</span>
+          <span id="onglet-messages-badge" class="onglet-badge cache" aria-hidden="true"></span>
         </button>
         <button class="onglet" data-onglet="amis" type="button">
           <span class="onglet-icone" aria-hidden="true">👥</span>
@@ -432,6 +460,25 @@
     <div id="amis-dialogue-cadre" class="amis-dialogue" role="dialog" aria-modal="true" aria-labelledby="amis-dialogue-titre"></div>
   </div>
 
+  <!-- Répondre à une story : envoie un message privé à son auteur (bêta, étape 6) -->
+  <div id="story-reponse-dialogue" class="story-reponse-fond cache">
+    <div class="story-reponse-dialogue" role="dialog" aria-modal="true" aria-labelledby="story-reponse-titre">
+      <h3 id="story-reponse-titre" class="story-reponse-titre">Répondre à la story</h3>
+      <p id="story-reponse-aide" class="story-reponse-aide">Ton message part en privé à l'auteur de la story.</p>
+      <form id="form-reponse-story" novalidate>
+        <label for="story-reponse-texte" class="chat-label">Ta réponse</label>
+        <textarea id="story-reponse-texte" class="story-reponse-texte" rows="3" maxlength="500"
+                  placeholder="Écris ta réponse..." enterkeyhint="send" required></textarea>
+        <p id="story-reponse-compteur" class="story-reponse-compteur">0/500</p>
+        <p id="story-reponse-message" class="story-reponse-message" role="alert" aria-live="assertive"></p>
+        <div class="story-reponse-actions">
+          <button id="btn-annuler-reponse-story" type="button" class="story-reponse-btn story-reponse-btn-annuler">Annuler</button>
+          <button id="btn-envoyer-reponse-story" type="submit" class="story-reponse-btn story-reponse-btn-envoyer">Envoyer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Chat du groupe : conversation plein écran (thème sombre aux couleurs de Flamme) -->
   <div id="ecran-chat" class="chat-plein cache" role="dialog" aria-modal="true" aria-labelledby="chat-nom-groupe">
     <div class="chat-panneau">
@@ -439,6 +486,7 @@
         <button id="btn-fermer-chat" class="chat-retour" type="button" aria-label="Retour au groupe">←</button>
         <span class="chat-avatar" aria-hidden="true">
           <img id="chat-avatar-image" src="assets/mascotte/stade-1.webp" alt="" draggable="false">
+          <span id="chat-avatar-initiale" class="chat-avatar-initiale cache"></span>
         </span>
         <div class="chat-entete-textes">
           <p id="chat-nom-groupe" class="chat-nom-groupe">Groupe</p>
@@ -447,11 +495,19 @@
         <span id="chat-flamme-badge" class="chat-flamme-badge" title="Flamme du jour">🔥 <span id="chat-flamme-pct">0</span> %</span>
       </header>
 
-      <div id="chat-messages" class="chat-messages chat-messages-plein" role="log" aria-live="polite" aria-label="Messages du groupe">
+      <div id="chat-messages" class="chat-messages chat-messages-plein" role="log" aria-live="polite" aria-label="Messages de la conversation">
         <p id="chat-vide" class="chat-vide">Lance la discussion ! 🔥</p>
       </div>
 
       <form id="form-chat" class="chat-form chat-form-plein" novalidate>
+        <!-- Message auquel on répond (choisi en touchant une bulle) -->
+        <div id="chat-reponse" class="chat-reponse cache" role="group" aria-label="Message auquel tu réponds">
+          <div class="chat-reponse-textes">
+            <p id="chat-reponse-auteur" class="chat-reponse-auteur">Réponse à …</p>
+            <p id="chat-reponse-extrait" class="chat-reponse-extrait"></p>
+          </div>
+          <button id="btn-annuler-reponse" class="chat-reponse-annuler" type="button" aria-label="Annuler la réponse à ce message">✕</button>
+        </div>
         <p id="msg-chat" class="message" role="status" aria-live="polite"></p>
         <div class="chat-barre">
           <label for="chat-saisie" class="chat-label">Ton message</label>
