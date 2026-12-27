@@ -874,7 +874,9 @@ body.chat-ouvert {
   flex: none;
   width: 28px;
   height: 28px;
+  overflow: hidden;
   border-radius: 50%;
+  background: #150b28;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -882,6 +884,15 @@ body.chat-ouvert {
   font-weight: 900;
   color: #160a2b;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Photo de profil de l'ami : toujours un petit rond de 28 px, jamais plein écran. */
+.chat-avatar-msg img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .chat-avatar-msg.vide {

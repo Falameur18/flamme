@@ -106,6 +106,10 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
   de la même façon pour l'expéditeur et tous les destinataires, puis il est **supprimé réellement**.
 - Le **chat du Groupe Flamme** suit la même règle (changement par rapport au chat actuel qui garde tout).
 - **Non-lus** : compteur par conversation, pastille sur l'onglet Messages.
+- **Affichage des messages reçus** (corrigé le 27/12/2026) : chaque message reçu affiche la photo de profil
+  de l'expéditeur dans un petit rond de 28 px (ou l'initiale de son pseudo s'il n'a pas de photo) et son
+  pseudo au-dessus de la bulle. Les messages suivants du même auteur dans les 5 minutes sont regroupés
+  (avatar et pseudo affichés sur le premier).
 - **Blocage** : impossible d'écrire à quelqu'un qui nous a bloqués (ou qu'on a bloqués) ; la conversation
   privée et son historique deviennent aussi illisibles (vérifié côté serveur).
 - Envoi et lecture interdits aux non-amis pour une conversation privée (vérifié côté serveur).
