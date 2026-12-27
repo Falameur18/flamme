@@ -18,7 +18,7 @@ planifiée dans une version.
 | Récompenses, badges, historique détaillé du dragon | Cahier des charges | 23/12/2026 | Hors bêta — V2 |
 | Notifications push | Moi / cahier des charges | 21/12/2026 | Hors bêta — V2 (notifications internes seulement en bêta) |
 | Présence en ligne (« en ligne », « vu il y a 2 min ») | Cahier des charges | 23/12/2026 | Hors bêta — V2 (avec réglage de confidentialité) |
-| Accusés de lecture | Cahier des charges | 23/12/2026 | Hors bêta — V2 (avec réglage) |
+| Accusés de lecture (« Vu » / pastilles de vu sur les messages) | Cahier des charges | 23/12/2026 | Hors bêta — V2 (avec réglage). Redemandé par l'utilisateur le 27/12/2026 après test de la messagerie : à planifier en V2, pas dans la bêta |
 | Thèmes / apparence (clair/sombre) | Cahier des charges | 23/12/2026 | Hors bêta — V2 (thème sombre par défaut) |
 | Tags de profil (ville/pays, centres d'intérêt) | Cahier des charges | 23/12/2026 | Hors bêta — V2 |
 | Récupération de compte (mot de passe oublié) | Cahier des charges | 23/12/2026 | Hors bêta — V2 ; à revoir : les comptes utilisent un e-mail interne `pseudo@flamme.app`, donc aucun vrai e-mail pour recevoir un lien |
