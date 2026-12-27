@@ -5,6 +5,8 @@
 // Bêta, étape 2 : profil (avatar, nom affiché, bio, statistiques réelles, confidentialité de base).
 // Bêta, étape 3 : amis (recherche par pseudo, demandes, suggestions, liste et retrait).
 // Bêta, étape 4 : bloquer et signaler (depuis l'onglet Amis, blocages listés dans le Profil).
+// Bêta, étape 5 : stories (texte + photo 24 h, visionneuse plein écran).
+// Bêta, étape 6 : messagerie (discussions privées + Groupe Flamme, 24 h, réponses, non lus).
 (function () {
   "use strict";
 
@@ -65,10 +67,21 @@
   let animationMascotteEnCours = false;
   let minuteursMascotte = [];
   let minuteurFermetureMascotte = null;
-  let canalMessages = null;
-  let messagesGroupe = [];
+  let canalMessages = null;            // Temps réel global des messages (toutes conversations)
+  let minuteurMessagesTempsReel = null; // Regroupe les rafraîchissements des messages (250 ms)
+  let minuteurExpirationMessages = null; // Retire les bulles expirées pendant que le chat est ouvert
+  let jetonMessages = 0;               // Ignore les réponses destinées à une conversation déjà fermée
+  let messagesChat = [];               // Messages de la conversation ouverte (privée ou groupe)
   let idsMessagesAffiches = new Set();
   let premierChargementMessages = true;
+  let chatActif = null;                // Conversation ouverte { type, conversationId, ... } (ou null)
+  let reponseCible = null;             // Message précis auquel on répond { id, pseudo, extrait }
+  // Liste des conversations (onglet Messages) et pastille de non-lus.
+  let conversations = null;            // { discussions: [], groupes: [] } reçu de mes_conversations()
+  let conversationsChargees = false;
+  let conversationsErreur = false;
+  let jetonConversations = 0;
+  let filtreMessages = "discussions";  // Sous-onglet affiché : "discussions" ou "groupes"
   let profil = null;
   let profilFormulaireModifie = false;
   let envoiAvatarEnCours = false;
@@ -81,6 +94,7 @@
       document.body.classList.remove("profil-ouvert");
       document.body.classList.remove("amis-ouvert");
       document.body.classList.remove("stories-ouvert");
+      document.body.classList.remove("messages-ouvert");
     }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
@@ -205,10 +219,11 @@
         bouton.removeAttribute("aria-current");
       }
     });
-    // Thèmes sombres : un seul onglet à la fois (Profil, Amis ou Stories).
+    // Thèmes sombres : un seul onglet à la fois (Messages, Profil, Amis ou Stories).
     document.body.classList.toggle("profil-ouvert", nom === "profil");
     document.body.classList.toggle("amis-ouvert", nom === "amis");
     document.body.classList.toggle("stories-ouvert", nom === "stories");
+    document.body.classList.toggle("messages-ouvert", nom === "messages");
     // Si la visionneuse de story était restée ouverte, on la referme.
     if (nom !== "stories" && storyOuverte) {
       fermerStoryPleinEcran(false);
@@ -228,6 +243,10 @@
     // Onglet Amis rouvert : on recharge demandes, suggestions et amis.
     if (nom === "amis" && utilisateurCourant) {
       chargerAmis(amisCharges);
+    }
+    // Onglet Messages rouvert : on recharge discussions, groupes et non-lus.
+    if (nom === "messages" && utilisateurCourant) {
+      chargerConversations(conversationsChargees);
     }
     window.scrollTo(0, 0);
   }
@@ -406,10 +425,8 @@
       return;
     }
     desabonnerFlamme();
-    desabonnerMessages();
     etatFlamme = null;
     etatMascotte = null;
-    reinitialiserMessages();
     try {
       // Le serveur renvoie le groupe du membre connecté et la liste des membres
       // (pseudo compris) sans exposer les profils des autres comptes.
@@ -426,6 +443,7 @@
           id: groupe.id,
           nom: groupe.nom,
           code: groupe.code,
+          conversationId: groupe.conversation_id || null,
           membres: (groupe.membres || []).map((membre) => ({
             id: membre.id,
             pseudo: membre.pseudo || "?"
@@ -438,12 +456,14 @@
     afficherGroupe();
     if (groupeActuel) {
       abonnerFlamme(groupeActuel.id);
-      abonnerMessages(groupeActuel.id);
       await chargerEtatFlamme();
-      await chargerMessages();
     } else {
       etatFlamme = null;
       afficherEtatFlamme();
+    }
+    // La liste des conversations (dont le chat du groupe) est rechargée.
+    if (utilisateurCourant) {
+      chargerConversations(!!conversationsChargees);
     }
     // Le groupe (et donc les statistiques du profil) vient peut-être de changer.
     if (utilisateurCourant && profil) {
@@ -458,13 +478,11 @@
 
     if (!groupeActuel) {
       document.body.classList.remove("dans-groupe");
-      fermerChatPlein(false);
+      if (chatActif && chatActif.type === "groupe") {
+        fermerChatPlein(false);
+      }
       blocSans.classList.remove("cache");
       blocAvec.classList.add("cache");
-      // Sans groupe, on emmène directement vers l'onglet Flamme pour en créer ou en rejoindre un.
-      if (ongletActif === ONGLET_DEFAUT) {
-        choisirOnglet("flamme", false);
-      }
       return;
     }
 
@@ -753,14 +771,15 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && utilisateurCourant && groupeActuel) {
       chargerEtatFlamme();
-      chargerMessages();
     }
   });
 
   setInterval(() => {
     if (utilisateurCourant && groupeActuel) {
       chargerEtatFlamme();
-      chargerMessages();
+      if (chatActif) {
+        rafraichirChatDepuisTempsReel();
+      }
     }
   }, 45000);
 
@@ -929,30 +948,458 @@
 
   const MAX_MESSAGE = 500;
 
-  // Écoute les nouveaux messages du groupe en temps réel (Supabase Realtime).
-  function abonnerMessages(groupId) {
-    desabonnerMessages();
-    if (!groupId) {
+  // =====================================================================
+  // MESSAGERIE (bêta, étape 6) : discussions privées + Groupe Flamme
+  // =====================================================================
+
+  function donneesConversationsVides() {
+    return { discussions: [], groupes: [] };
+  }
+
+  function toastMessages(texte, type, duree) {
+    const element = $("msg-messages");
+    if (element) {
+      afficherToast(element, texte, type, duree || 3000);
+    }
+  }
+
+  // --- Liste des conversations (onglet Messages) ---
+  function totalNonLus() {
+    if (!conversations) return 0;
+    let total = 0;
+    (conversations.discussions || []).forEach((d) => {
+      total += Number(d.non_lus) || 0;
+    });
+    (conversations.groupes || []).forEach((g) => {
+      total += Number(g.non_lus) || 0;
+    });
+    return total;
+  }
+
+  // Pastille de non-lus sur l'onglet Messages (visible depuis tous les onglets).
+  function majBadgeOngletMessages() {
+    const badge = $("onglet-messages-badge");
+    const bouton = document.querySelector('.onglet[data-onglet="messages"]');
+    if (!badge) return;
+    const total = totalNonLus();
+    if (total > 0) {
+      badge.textContent = total > 99 ? "99+" : String(total);
+      badge.classList.remove("cache");
+    } else {
+      badge.textContent = "";
+      badge.classList.add("cache");
+    }
+    if (bouton) {
+      if (total > 0) {
+        bouton.setAttribute("aria-label", "Messages, " + total + (total > 1 ? " non lus" : " non lu"));
+      } else {
+        bouton.removeAttribute("aria-label");
+      }
+    }
+  }
+
+  // Heure du jour (« 14:35 ») ou date jj/mm/aaaa pour les messages plus anciens.
+  function formaterHeureListe(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    const maintenant = new Date();
+    const memeJour = date.getFullYear() === maintenant.getFullYear() &&
+      date.getMonth() === maintenant.getMonth() &&
+      date.getDate() === maintenant.getDate();
+    return memeJour ? formaterHeureCourte(iso) : formatDateFr(iso);
+  }
+
+  // Texte court du dernier message, affiché sous le nom dans la liste.
+  function apercuDernierMessage(dernier, estGroupe) {
+    if (!dernier) {
+      return estGroupe ? "Lance la discussion ! 🔥" : "Commence la discussion";
+    }
+    const estMoi = utilisateurCourant && dernier.auteur_id === utilisateurCourant.id;
+    const texte = String(dernier.contenu || "").replace(/\s+/g, " ").trim();
+    let contenu = texte;
+    if (dernier.reponse_story) {
+      contenu = (estMoi ? "Réponse à sa story · " : "Réponse à ta story · ") + texte;
+    } else if (dernier.repond_a_pseudo) {
+      contenu = "↪ @" + dernier.repond_a_pseudo + " · " + texte;
+    }
+    if (estMoi) {
+      return "Tu : " + contenu;
+    }
+    if (estGroupe && dernier.pseudo) {
+      return dernier.pseudo + " : " + contenu;
+    }
+    return contenu;
+  }
+
+  function creerLigneConversation(element, type) {
+    const estPrive = type === "prive";
+    const nonLus = Number(element.non_lus) || 0;
+    const pseudo = element.pseudo || "?";
+    const nom = estPrive ? "@" + pseudo : (element.nom || "Groupe");
+
+    const li = document.createElement("li");
+    li.className = "messages-element";
+
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "messages-ligne" + (nonLus > 0 ? " non-lue" : "");
+    bouton.dataset.conversationType = type;
+    if (estPrive) {
+      bouton.dataset.amiId = element.ami_id || "";
+    } else {
+      bouton.dataset.groupId = element.group_id || "";
+    }
+    bouton.setAttribute(
+      "aria-label",
+      (estPrive ? "Discussion privée avec " + nom : "Groupe " + nom) +
+        (nonLus > 0 ? ", " + nonLus + (nonLus > 1 ? " messages non lus" : " message non lu") : "")
+    );
+
+    // Avatar : photo/initiale de l'ami, ou mascotte du groupe.
+    const avatar = document.createElement("span");
+    avatar.className = "messages-avatar";
+    if (estPrive) {
+      avatar.appendChild(creerAvatarAmis(pseudo, element.avatar_url));
+    } else {
+      const image = document.createElement("img");
+      image.className = "messages-avatar-mascotte";
+      const stade = etatMascotte && etatMascotte.stade ? etatMascotte.stade : 1;
+      image.src = IMAGES_MASCOTTE[stade] || IMAGES_MASCOTTE[1];
+      image.alt = "";
+      image.decoding = "async";
+      avatar.appendChild(image);
+    }
+    bouton.appendChild(avatar);
+
+    const infos = document.createElement("span");
+    infos.className = "messages-ligne-infos";
+
+    const haut = document.createElement("span");
+    haut.className = "messages-ligne-haut";
+    const titre = document.createElement("span");
+    titre.className = "messages-ligne-nom";
+    titre.textContent = nom;
+    haut.appendChild(titre);
+    const dernier = element.dernier_message || null;
+    if (dernier) {
+      const quand = document.createElement("span");
+      quand.className = "messages-ligne-quand";
+      quand.textContent = formaterHeureListe(dernier.envoye_le);
+      haut.appendChild(quand);
+    }
+    infos.appendChild(haut);
+
+    const bas = document.createElement("span");
+    bas.className = "messages-ligne-bas";
+    const apercu = document.createElement("span");
+    apercu.className = "messages-ligne-apercu";
+    apercu.textContent = apercuDernierMessage(dernier, !estPrive);
+    bas.appendChild(apercu);
+    if (nonLus > 0) {
+      const pastille = document.createElement("span");
+      pastille.className = "messages-non-lus";
+      pastille.setAttribute("aria-hidden", "true");
+      pastille.textContent = nonLus > 99 ? "99+" : String(nonLus);
+      bas.appendChild(pastille);
+    }
+    infos.appendChild(bas);
+
+    bouton.appendChild(infos);
+    li.appendChild(bouton);
+    return li;
+  }
+
+  function remplirListeConversations(idListe, idVide, liste, type) {
+    const ul = $(idListe);
+    const vide = $(idVide);
+    ul.replaceChildren();
+
+    if (!conversationsChargees) {
+      // Chargement en cours : seul le texte « Chargement… » est affiché.
+      ul.classList.add("cache");
+      vide.classList.add("cache");
       return;
     }
+    ul.classList.remove("cache");
+    if (liste.length === 0) {
+      if (conversationsErreur) {
+        vide.textContent = "Impossible de charger tes conversations. Rouvre l'onglet Messages pour réessayer.";
+      } else if (type === "prive") {
+        vide.textContent = "Ajoute des amis pour commencer une discussion privée.";
+      } else {
+        vide.textContent = "Tu n'as pas encore de groupe. Crée ton groupe de 4 dans l'onglet Flamme.";
+      }
+      vide.classList.remove("cache");
+      return;
+    }
+    vide.classList.add("cache");
+    liste.forEach((element) => {
+      ul.appendChild(creerLigneConversation(element, type));
+    });
+  }
+
+  function afficherConversations() {
+    const discussions = (conversations && conversations.discussions) || [];
+    const groupes = (conversations && conversations.groupes) || [];
+
+    $("messages-chargement").classList.toggle("cache", conversationsChargees);
+
+    document.querySelectorAll("[data-filtre-messages]").forEach((bouton) => {
+      const actif = bouton.dataset.filtreMessages === filtreMessages;
+      bouton.classList.toggle("actif", actif);
+      bouton.setAttribute("aria-selected", actif ? "true" : "false");
+    });
+    $("messages-liste-discussions").classList.toggle("cache", filtreMessages !== "discussions");
+    $("messages-liste-groupes").classList.toggle("cache", filtreMessages !== "groupes");
+
+    remplirListeConversations("messages-discussions", "messages-discussions-vide", discussions, "prive");
+    remplirListeConversations("messages-groupes", "messages-groupes-vide", groupes, "groupe");
+    majBadgeOngletMessages();
+    majApercuChat();
+  }
+
+  async function chargerConversations(silencieux) {
+    if (!utilisateurCourant) return;
+    const uid = utilisateurCourant.id;
+    const jeton = ++jetonConversations;
+    try {
+      const data = await appelAmis("mes_conversations");
+      if (jeton !== jetonConversations || !utilisateurCourant || utilisateurCourant.id !== uid) return;
+      conversations = {
+        discussions: data && Array.isArray(data.discussions) ? data.discussions : [],
+        groupes: data && Array.isArray(data.groupes) ? data.groupes : []
+      };
+      conversationsChargees = true;
+      conversationsErreur = false;
+      afficherConversations();
+    } catch (erreur) {
+      if (jeton !== jetonConversations || !utilisateurCourant || utilisateurCourant.id !== uid) return;
+      if (!conversations) {
+        conversations = donneesConversationsVides();
+      }
+      conversationsChargees = true;
+      conversationsErreur = true;
+      afficherConversations();
+      if (!silencieux) {
+        toastMessages(messageErreurChat(erreur), "erreur", 4500);
+      }
+    }
+  }
+
+  // --- Ouvrir une conversation depuis la liste ---
+  async function ouvrirDiscussionPrivee(amiId) {
+    if (!utilisateurCourant || !amiId) return;
+    let discussion = ((conversations && conversations.discussions) || [])
+      .find((d) => String(d.ami_id) === String(amiId));
+    if (!discussion) {
+      await chargerConversations(true);
+      discussion = ((conversations && conversations.discussions) || [])
+        .find((d) => String(d.ami_id) === String(amiId));
+    }
+    if (!discussion) {
+      toastMessages("Cette personne n'est plus dans ta liste d'amis.", "erreur", 4000);
+      return;
+    }
+    let conversationId = discussion.conversation_id || null;
+    if (!conversationId) {
+      // Première discussion avec cet ami : la conversation est créée à la demande.
+      try {
+        const data = await appelAmis("conversation_privee", { p_ami_id: discussion.ami_id });
+        if (!utilisateurCourant) return;
+        if (!data || !data.conversation_id) {
+          throw new Error("CONVERSATION_INTROUVABLE");
+        }
+        conversationId = data.conversation_id;
+        discussion.conversation_id = conversationId;
+        if (data.pseudo) discussion.pseudo = data.pseudo;
+        if (typeof data.avatar_url === "string") discussion.avatar_url = data.avatar_url;
+      } catch (erreur) {
+        if (!utilisateurCourant) return;
+        toastMessages(messageErreurChat(erreur), "erreur", 4500);
+        chargerConversations(true);
+        return;
+      }
+    }
+    await ouvrirChat({
+      type: "prive",
+      conversationId: conversationId,
+      amiId: discussion.ami_id,
+      pseudo: discussion.pseudo || "?",
+      avatarUrl: discussion.avatar_url || ""
+    });
+  }
+
+  async function ouvrirDiscussionGroupe(groupId) {
+    if (!utilisateurCourant || !groupId) return;
+    let groupe = ((conversations && conversations.groupes) || [])
+      .find((g) => String(g.group_id) === String(groupId));
+    if ((!groupe || !groupe.conversation_id) && groupeActuel &&
+        String(groupeActuel.id) === String(groupId) && groupeActuel.conversationId) {
+      groupe = {
+        group_id: groupeActuel.id,
+        conversation_id: groupeActuel.conversationId,
+        nom: groupeActuel.nom,
+        nb_membres: groupeActuel.membres.length
+      };
+    }
+    if (!groupe || !groupe.conversation_id) {
+      await chargerConversations(true);
+      groupe = ((conversations && conversations.groupes) || [])
+        .find((g) => String(g.group_id) === String(groupId));
+    }
+    if (!groupe || !groupe.conversation_id) {
+      toastMessages("Ce groupe n'est plus disponible.", "erreur", 4000);
+      return;
+    }
+    await ouvrirChat({
+      type: "groupe",
+      conversationId: groupe.conversation_id,
+      groupId: groupe.group_id,
+      nom: groupe.nom || "Groupe",
+      nbMembres: Number(groupe.nb_membres) || 0
+    });
+  }
+
+  // --- Temps réel : un seul canal pour tous les messages (filtré par la RLS) ---
+  const DELAI_RAFRAICHISSEMENT_MESSAGES = 250;
+
+  function abonnerMessagesTempsReel() {
+    desabonnerMessagesTempsReel();
+    if (!utilisateurCourant) return;
     canalMessages = supabase
-      .channel("messages-" + groupId)
+      .channel("messages-temps-reel-" + utilisateurCourant.id)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: "group_id=eq." + groupId },
+        { event: "*", schema: "public", table: "messages" },
         () => {
-          chargerMessages();
+          planifierRafraichissementMessages();
         }
       )
       .subscribe();
   }
 
-  function desabonnerMessages() {
+  function desabonnerMessagesTempsReel() {
+    clearTimeout(minuteurMessagesTempsReel);
+    minuteurMessagesTempsReel = null;
     if (canalMessages) {
       supabase.removeChannel(canalMessages);
       canalMessages = null;
     }
   }
+
+  function planifierRafraichissementMessages() {
+    if (!utilisateurCourant) return;
+    clearTimeout(minuteurMessagesTempsReel);
+    minuteurMessagesTempsReel = setTimeout(() => {
+      minuteurMessagesTempsReel = null;
+      if (!utilisateurCourant) return;
+      chargerConversations(true);
+      if (chatActif) {
+        rafraichirChatDepuisTempsReel();
+      }
+    }, DELAI_RAFRAICHISSEMENT_MESSAGES);
+  }
+
+  // Un message est arrivé (ou a expiré) : on recharge la conversation ouverte et on la marque lue.
+  async function rafraichirChatDepuisTempsReel() {
+    if (!utilisateurCourant || !chatActif) return;
+    await chargerMessages();
+    if (!utilisateurCourant || !chatActif) return;
+    await marquerConversationLue();
+  }
+
+  async function marquerConversationLue() {
+    if (!utilisateurCourant || !chatActif || !chatActif.conversationId) return;
+    const conversationId = chatActif.conversationId;
+    try {
+      const { error } = await supabase.rpc("marquer_conversation_lue", {
+        p_conversation_id: conversationId
+      });
+      if (error) throw error;
+    } catch (erreur) {
+      // Non bloquant : la conversation sera marquée lue au prochain affichage.
+      return;
+    }
+    if (!utilisateurCourant || !chatActif || chatActif.conversationId !== conversationId) return;
+    // La liste se met à jour (non-lus à zéro, conversation créée si besoin).
+    chargerConversations(true);
+  }
+
+  function rafraichirMessagerieSilencieusement() {
+    if (!utilisateurCourant) return;
+    if (conversationsChargees) {
+      chargerConversations(true);
+    }
+    if (chatActif) {
+      rafraichirChatDepuisTempsReel();
+    }
+  }
+
+  // Au retour dans l'app (onglet réaffiché, réseau revenu) : on se remet à jour.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && utilisateurCourant) {
+      rafraichirMessagerieSilencieusement();
+    }
+  });
+
+  window.addEventListener("online", () => {
+    if (utilisateurCourant) {
+      rafraichirMessagerieSilencieusement();
+    }
+  });
+
+  function reinitialiserConversations() {
+    jetonConversations += 1;
+    clearTimeout(minuteurMessagesTempsReel);
+    minuteurMessagesTempsReel = null;
+    conversations = null;
+    conversationsChargees = false;
+    conversationsErreur = false;
+    filtreMessages = "discussions";
+    const chargement = $("messages-chargement");
+    if (chargement) {
+      chargement.classList.remove("cache");
+      $("messages-discussions").replaceChildren();
+      $("messages-groupes").replaceChildren();
+      $("messages-discussions").classList.remove("cache");
+      $("messages-groupes").classList.remove("cache");
+      $("messages-discussions-vide").classList.add("cache");
+      $("messages-groupes-vide").classList.add("cache");
+      $("messages-liste-discussions").classList.remove("cache");
+      $("messages-liste-groupes").classList.add("cache");
+    }
+    majBadgeOngletMessages();
+  }
+
+  function reinitialiserMessagerie() {
+    desabonnerMessagesTempsReel();
+    reinitialiserChat();
+    reinitialiserConversations();
+    viderMessage($("msg-messages"));
+    majApercuChat();
+  }
+
+  // --- Écouteurs de l'onglet Messages ---
+  document.querySelectorAll("[data-filtre-messages]").forEach((bouton) => {
+    bouton.addEventListener("click", () => {
+      const filtre = bouton.dataset.filtreMessages;
+      if (filtre !== "discussions" && filtre !== "groupes") return;
+      filtreMessages = filtre;
+      afficherConversations();
+    });
+  });
+
+  ["messages-discussions", "messages-groupes"].forEach((id) => {
+    $(id).addEventListener("click", (evenement) => {
+      const ligne = evenement.target.closest(".messages-ligne");
+      if (!ligne || !utilisateurCourant) return;
+      if (ligne.dataset.conversationType === "prive") {
+        ouvrirDiscussionPrivee(ligne.dataset.amiId);
+      } else {
+        ouvrirDiscussionGroupe(ligne.dataset.groupId);
+      }
+    });
+  });
 
   // --- Petits utilitaires d'affichage ---
   function deuxChiffres(n) {
@@ -1003,67 +1450,201 @@
     return texte ? texte.charAt(0).toUpperCase() : "?";
   }
 
-  // Traduit les erreurs du chat en messages clairs.
+  // Traduit les erreurs de la messagerie en messages clairs.
   function messageErreurChat(erreur) {
     const texte = erreur && erreur.message ? erreur.message : "";
     if (texte.indexOf("MESSAGE_VIDE") !== -1) return "Écris un message avant de l'envoyer.";
     if (texte.indexOf("MESSAGE_TROP_LONG") !== -1) return "Message trop long : 500 caractères maximum.";
     if (texte.indexOf("PAS_DE_GROUPE") !== -1) return "Tu dois d'abord rejoindre un groupe.";
+    if (texte.indexOf("SOI_MEME") !== -1) return "Tu ne peux pas t'envoyer un message à toi-même.";
+    if (texte.indexOf("AMI_INTROUVABLE") !== -1) return "Cette personne n'est plus dans ta liste d'amis.";
+    if (texte.indexOf("PAS_AMIS") !== -1) return "Vous devez être amis pour discuter en privé.";
+    if (texte.indexOf("BLOQUAGE") !== -1) return "Impossible : un blocage est en place entre vous.";
+    if (texte.indexOf("MESSAGE_CIBLE_INTROUVABLE") !== -1) return "Le message auquel tu réponds n'est plus disponible.";
+    if (texte.indexOf("CONVERSATION_INTERDITE") !== -1) return "Tu n'as pas accès à cette conversation.";
+    if (texte.indexOf("CONVERSATION_INTROUVABLE") !== -1) return "Cette conversation n'existe plus.";
+    if (texte.indexOf("STORY_INTROUVABLE") !== -1) return "Cette story n'est plus disponible.";
     if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
     return "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.";
   }
 
-  // En-tête du chat : nom du groupe, nombre de membres, avatar = mascotte, flamme du jour.
+  // --- Chat unifié : conversation privée (ami) ou Groupe Flamme ---
+  // En-tête : nom, sous-titre, avatar (photo/initiale de l'ami ou mascotte), flamme du jour (groupe).
   function majEnteteChat() {
-    if (!groupeActuel) {
+    if (!chatActif) {
       return;
     }
-    $("chat-nom-groupe").textContent = groupeActuel.nom;
-    const nb = groupeActuel.membres.length;
+    const estGroupe = chatActif.type === "groupe";
+    const badge = $("chat-flamme-badge");
+    const image = $("chat-avatar-image");
+    const initiale = $("chat-avatar-initiale");
+
+    if (!estGroupe) {
+      const pseudo = chatActif.pseudo || "?";
+      $("chat-nom-groupe").textContent = "@" + pseudo;
+      $("chat-sous-titre").textContent = "Discussion privée";
+      badge.classList.add("cache");
+      if (chatActif.avatarUrl) {
+        image.src = chatActif.avatarUrl;
+        image.alt = "";
+        image.classList.remove("cache");
+        initiale.classList.add("cache");
+        initiale.textContent = "";
+      } else {
+        image.classList.add("cache");
+        initiale.classList.remove("cache");
+        initiale.textContent = initialePseudo(pseudo);
+        initiale.style.background = couleurPseudo(pseudo);
+      }
+      return;
+    }
+
+    // Groupe : le nom et le nombre de membres viennent du groupe chargé si possible.
+    const estMonGroupe = groupeActuel && (!chatActif.groupId || chatActif.groupId === groupeActuel.id);
+    const nom = estMonGroupe && groupeActuel ? groupeActuel.nom : (chatActif.nom || "Groupe");
+    const nb = estMonGroupe && groupeActuel
+      ? groupeActuel.membres.length
+      : (Number(chatActif.nbMembres) || 0);
+    $("chat-nom-groupe").textContent = nom;
     $("chat-sous-titre").textContent = nb + (nb > 1 ? " membres" : " membre");
     const stade = etatMascotte && etatMascotte.stade ? etatMascotte.stade : 1;
-    $("chat-avatar-image").src = IMAGES_MASCOTTE[stade] || IMAGES_MASCOTTE[1];
+    image.src = IMAGES_MASCOTTE[stade] || IMAGES_MASCOTTE[1];
+    image.alt = "";
+    image.classList.remove("cache");
+    initiale.classList.add("cache");
+    initiale.textContent = "";
     const pct = etatFlamme && typeof etatFlamme.pourcentage === "number" ? etatFlamme.pourcentage : 0;
     $("chat-flamme-pct").textContent = String(pct);
-    $("chat-flamme-badge").classList.toggle("validee", !!(etatFlamme && etatFlamme.validee));
+    badge.classList.remove("cache");
+    badge.classList.toggle("validee", !!(etatFlamme && etatFlamme.validee));
   }
 
-  // Aperçu du dernier message sur la carte d'accès au chat.
+  // Aperçu du dernier message sur la carte d'accès au chat du groupe (onglet Flamme).
   function majApercuChat() {
     const apercu = $("chat-apercu");
     if (!apercu) {
       return;
     }
-    if (messagesGroupe.length === 0) {
+    const groupe = ((conversations && conversations.groupes) || [])
+      .find((g) => groupeActuel && String(g.group_id) === String(groupeActuel.id)) ||
+      ((conversations && conversations.groupes) || [])[0];
+    if (!groupe || !groupe.dernier_message) {
       apercu.textContent = "Lance la discussion ! 🔥";
       return;
     }
-    const dernier = messagesGroupe[messagesGroupe.length - 1];
-    const extrait = String(dernier.contenu || "").replace(/\s+/g, " ").trim();
-    apercu.textContent = (dernier.pseudo || "?") + " : " + extrait;
+    apercu.textContent = apercuDernierMessage(groupe.dernier_message, true);
   }
 
-  // Affiche l'état vide ("Lance la discussion !").
+  // Message affiché quand la conversation ouverte n'a aucun message.
   function afficherChatVide() {
     const boite = $("chat-messages");
     boite.innerHTML = "";
     const vide = document.createElement("p");
     vide.className = "chat-vide";
-    vide.textContent = "Lance la discussion ! 🔥";
+    if (chatActif && chatActif.type === "prive") {
+      vide.textContent = "Écris le premier message à @" + (chatActif.pseudo || "?") + " !";
+    } else {
+      vide.textContent = "Lance la discussion ! 🔥";
+    }
     boite.appendChild(vide);
-    majApercuChat();
   }
 
-  // Ouvre / ferme la conversation plein écran.
-  function ouvrirChatPlein() {
-    if (!groupeActuel) {
+  // --- Répondre à un message précis (citation dans la bulle) ---
+  function extraitCourt(texte, max) {
+    const propre = String(texte || "").replace(/\s+/g, " ").trim();
+    const caracteres = [...propre];
+    const limite = max || 90;
+    return caracteres.length > limite ? caracteres.slice(0, limite).join("") + "…" : propre;
+  }
+
+  function majBarreReponse() {
+    const barre = $("chat-reponse");
+    if (!barre) return;
+    if (!reponseCible) {
+      barre.classList.add("cache");
       return;
     }
+    $("chat-reponse-auteur").textContent = "Réponse à @" + (reponseCible.pseudo || "?");
+    $("chat-reponse-extrait").textContent = reponseCible.extrait || "";
+    barre.classList.remove("cache");
+  }
+
+  function majSelectionBulle() {
+    const zone = $("chat-messages");
+    const zoneVisible = zone.getBoundingClientRect();
+    zone.querySelectorAll(".chat-bulle").forEach((bulle) => {
+      const choisi = !!reponseCible && String(reponseCible.id) === String(bulle.dataset.repondreId);
+      bulle.classList.toggle("choisie", choisi);
+      bulle.setAttribute("aria-pressed", choisi ? "true" : "false");
+      // La barre « Réponse à … » réduit la zone visible : on garde la bulle choisie entière à l'écran.
+      if (choisi) {
+        const repere = bulle.getBoundingClientRect();
+        if (repere.bottom > zoneVisible.bottom - 8) {
+          zone.scrollTo({ top: zone.scrollTop + repere.bottom - zoneVisible.bottom + 8, behavior: "instant" });
+        } else if (repere.top < zoneVisible.top + 8) {
+          zone.scrollTo({ top: zone.scrollTop - (zoneVisible.top + 8 - repere.top), behavior: "instant" });
+        }
+      }
+    });
+  }
+
+  function choisirReponseMessage(id, pseudo, extrait) {
+    if (!chatActif || !id) return;
+    if (reponseCible && String(reponseCible.id) === String(id)) {
+      annulerReponseMessage();
+      return;
+    }
+    reponseCible = { id: id, pseudo: pseudo || "?", extrait: extraitCourt(extrait, 90) };
+    majBarreReponse();
+    majSelectionBulle();
+    $("chat-saisie").focus();
+  }
+
+  function annulerReponseMessage(rendreFocus) {
+    if (!reponseCible) return;
+    reponseCible = null;
+    majBarreReponse();
+    majSelectionBulle();
+    if (rendreFocus !== false) {
+      $("chat-saisie").focus();
+    }
+  }
+
+  // Ouvre la conversation plein écran (privée ou groupe).
+  async function ouvrirChat(donnees) {
+    if (!utilisateurCourant || !donnees || !donnees.conversationId) return;
+    jetonMessages += 1;
+    chatActif = {
+      type: donnees.type === "groupe" ? "groupe" : "prive",
+      conversationId: donnees.conversationId,
+      amiId: donnees.amiId || null,
+      groupId: donnees.groupId || null,
+      pseudo: donnees.pseudo || "",
+      nom: donnees.nom || "",
+      avatarUrl: donnees.avatarUrl || "",
+      nbMembres: Number(donnees.nbMembres) || 0
+    };
+    messagesChat = [];
+    idsMessagesAffiches = new Set();
+    premierChargementMessages = true;
+    reponseCible = null;
+    clearTimeout(minuteurExpirationMessages);
+    minuteurExpirationMessages = null;
+    $("chat-saisie").value = "";
+    majCompteurChat();
+    majBarreReponse();
+    viderMessage($("msg-chat"));
     majEnteteChat();
+    afficherChatVide();
+    $("chat-messages").scrollTop = 0;
     $("ecran-chat").classList.remove("cache");
     document.body.classList.add("chat-ouvert");
-    afficherMessages(true);
     ajusterHauteurSaisie();
+
+    await chargerMessages();
+    if (!utilisateurCourant || !chatActif) return;
+    majSelectionBulle();
+    await marquerConversationLue();
   }
 
   function fermerChatPlein(rendreFocus) {
@@ -1074,54 +1655,142 @@
     ecran.classList.add("cache");
     document.body.classList.remove("chat-ouvert");
     viderMessage($("msg-chat"));
+    // La conversation n'est plus ouverte : on arrête les minuteurs et on oublie la réponse en cours.
+    jetonMessages += 1;
+    clearTimeout(minuteurExpirationMessages);
+    minuteurExpirationMessages = null;
+    chatActif = null;
+    reponseCible = null;
+    messagesChat = [];
+    idsMessagesAffiches = new Set();
+    premierChargementMessages = true;
+    majBarreReponse();
     if (rendreFocus !== false) {
       $("btn-ouvrir-chat").focus();
     }
   }
 
-  // Remet le chat à zéro (déconnexion, changement de groupe).
-  function reinitialiserMessages() {
-    messagesGroupe = [];
+  // Remet le chat à zéro (déconnexion, changement de compte).
+  function reinitialiserChat() {
+    fermerChatPlein(false);
+    jetonMessages += 1;
+    clearTimeout(minuteurExpirationMessages);
+    minuteurExpirationMessages = null;
+    chatActif = null;
+    reponseCible = null;
+    messagesChat = [];
     idsMessagesAffiches = new Set();
     premierChargementMessages = true;
     viderMessage($("msg-chat"));
-    $("chat-compteur").textContent = "0/" + MAX_MESSAGE;
-    $("chat-compteur").classList.remove("limite");
+    $("chat-saisie").value = "";
+    $("chat-saisie").style.height = "";
+    $("chat-saisie").style.overflowY = "";
+    majCompteurChat();
+    majBarreReponse();
     afficherChatVide();
+    const image = $("chat-avatar-image");
+    if (image) image.src = IMAGES_MASCOTTE[1];
   }
 
-  // Charge les 50 derniers messages du groupe auprès du serveur.
+  // Charge les 50 derniers messages (non expirés) de la conversation ouverte.
   async function chargerMessages() {
-    if (!utilisateurCourant || !groupeActuel) {
-      return;
-    }
+    if (!utilisateurCourant || !chatActif) return;
+    const conversationId = chatActif.conversationId;
+    const jeton = ++jetonMessages;
     try {
-      const { data, error } = await supabase.rpc("derniers_messages", { p_limite: 50 });
-      if (error) {
-        throw error;
+      const data = await appelAmis("messages_conversation", {
+        p_conversation_id: conversationId,
+        p_limite: 50
+      });
+      if (jeton !== jetonMessages || !utilisateurCourant || !chatActif ||
+          chatActif.conversationId !== conversationId) {
+        return;
       }
-      messagesGroupe = Array.isArray(data) ? data : [];
+      const maintenant = Date.now();
+      messagesChat = (Array.isArray(data) ? data : []).filter((message) => {
+        const expiration = new Date(message.expire_le).getTime();
+        return isNaN(expiration) || expiration > maintenant;
+      });
     } catch (erreur) {
-      // En cas de souci réseau, on garde les messages déjà affichés.
+      if (jeton !== jetonMessages || !utilisateurCourant || !chatActif ||
+          chatActif.conversationId !== conversationId) {
+        return;
+      }
+      const code = erreur && erreur.message ? erreur.message : "";
+      if (code.indexOf("CONVERSATION_INTERDITE") !== -1 ||
+          code.indexOf("CONVERSATION_INTROUVABLE") !== -1 ||
+          code.indexOf("NON_CONNECTE") !== -1) {
+        // Accès perdu (ami retiré, blocage, session expirée) : on referme et on prévient.
+        fermerChatPlein(false);
+        toastMessages(messageErreurChat(erreur), "erreur", 4500);
+        if (utilisateurCourant) chargerConversations(true);
+      }
+      // Sinon (souci réseau), on garde les messages déjà affichés.
       return;
     }
-    // Déconnecté pendant l'attente : on n'affiche pas les messages.
-    if (!utilisateurCourant || !groupeActuel) {
+    if (!utilisateurCourant || !chatActif || chatActif.conversationId !== conversationId) {
       return;
     }
     // Au premier chargement on descend tout en bas ; ensuite seulement si on y est déjà.
     afficherMessages(premierChargementMessages);
   }
 
-  // Construit les bulles (texte simple : aucun code exécuté).
+  // Retire les messages expirés des données affichées.
+  function retirerMessagesExpires() {
+    const maintenant = Date.now();
+    const restants = messagesChat.filter((message) => {
+      const expiration = new Date(message.expire_le).getTime();
+      return isNaN(expiration) || expiration > maintenant;
+    });
+    if (restants.length !== messagesChat.length) {
+      messagesChat = restants;
+    }
+  }
+
+  // Programme la disparition des bulles à leur heure d'expiration (24 h après l'envoi).
+  function planifierExpirationMessages() {
+    clearTimeout(minuteurExpirationMessages);
+    minuteurExpirationMessages = null;
+    if (!messagesChat.length) return;
+    const maintenant = Date.now();
+    let prochaine = Infinity;
+    messagesChat.forEach((message) => {
+      const expiration = new Date(message.expire_le).getTime();
+      if (!isNaN(expiration) && expiration < prochaine) prochaine = expiration;
+    });
+    if (!isFinite(prochaine)) return;
+    // Petit délai après l'heure d'expiration pour être sûr que le serveur la considère aussi expiré.
+    const delai = Math.max(1000, prochaine - maintenant + 500);
+    minuteurExpirationMessages = setTimeout(() => {
+      minuteurExpirationMessages = null;
+      if (!utilisateurCourant || !chatActif) return;
+      retirerMessagesExpires();
+      if (reponseCible && !messagesChat.some((m) => String(m.id) === String(reponseCible.id))) {
+        reponseCible = null;
+        majBarreReponse();
+      }
+      afficherMessages(false);
+      // La liste des conversations (aperçu, non-lus) doit aussi oublier ce message expiré.
+      chargerConversations(true);
+    }, delai);
+  }
+
+  // Construit les bulles (texte simple : aucun code exécuté). Chaque bulle est cliquable pour répondre.
   function afficherMessages(forceBas) {
+    if (!chatActif) return;
+    retirerMessagesExpires();
+    if (reponseCible && !messagesChat.some((m) => String(m.id) === String(reponseCible.id))) {
+      reponseCible = null;
+      majBarreReponse();
+    }
     const boite = $("chat-messages");
     const etaitEnBas = boite.scrollHeight - boite.scrollTop - boite.clientHeight < 60;
 
-    if (messagesGroupe.length === 0) {
+    if (messagesChat.length === 0) {
       afficherChatVide();
       idsMessagesAffiches = new Set();
       premierChargementMessages = false;
+      planifierExpirationMessages();
       return;
     }
 
@@ -1130,7 +1799,7 @@
     let precedent = null;
     let dernierJour = "";
 
-    messagesGroupe.forEach((message) => {
+    messagesChat.forEach((message) => {
       const id = String(message.id);
       const estMoi = utilisateurCourant && message.auteur_id === utilisateurCourant.id;
       nouveauxIds.add(id);
@@ -1165,8 +1834,21 @@
         avatar.className = "chat-avatar-msg" + (suite ? " vide" : "");
         avatar.setAttribute("aria-hidden", "true");
         if (!suite) {
-          avatar.textContent = initialePseudo(message.pseudo);
-          avatar.style.background = couleurPseudo(message.pseudo);
+          if (message.avatar_url) {
+            const imageAvatar = document.createElement("img");
+            imageAvatar.src = message.avatar_url;
+            imageAvatar.alt = "";
+            imageAvatar.decoding = "async";
+            imageAvatar.addEventListener("error", () => {
+              avatar.replaceChildren();
+              avatar.textContent = initialePseudo(message.pseudo);
+              avatar.style.background = couleurPseudo(message.pseudo);
+            });
+            avatar.appendChild(imageAvatar);
+          } else {
+            avatar.textContent = initialePseudo(message.pseudo);
+            avatar.style.background = couleurPseudo(message.pseudo);
+          }
         }
         ligne.appendChild(avatar);
       }
@@ -1182,8 +1864,46 @@
         colonne.appendChild(auteur);
       }
 
-      const bulle = document.createElement("p");
+      // La bulle est un bouton : un clic (ou Entrée) cite ce message dans la réponse.
+      const bulle = document.createElement("button");
+      bulle.type = "button";
       bulle.className = "chat-bulle";
+      bulle.dataset.repondreId = id;
+      bulle.dataset.repondrePseudo = message.pseudo || "?";
+      bulle.dataset.repondreExtrait = extraitCourt(message.contenu, 120);
+      const choisie = !!reponseCible && String(reponseCible.id) === id;
+      if (choisie) bulle.classList.add("choisie");
+      bulle.setAttribute("aria-pressed", choisie ? "true" : "false");
+      bulle.setAttribute(
+        "aria-label",
+        "Message de @" + (message.pseudo || "?") + " : " + extraitCourt(message.contenu, 80) +
+          (choisie ? " (sélectionné pour répondre)" : ". Touche pour répondre à ce message.")
+      );
+
+      // Réponse à une story : petite étiquette dans la bulle.
+      if (message.reponse_story) {
+        const etiquette = document.createElement("span");
+        etiquette.className = "chat-reponse-story";
+        etiquette.textContent = estMoi ? "Réponse à sa story" : "Réponse à ta story";
+        bulle.appendChild(etiquette);
+      }
+
+      // Réponse à un message précis : citation de l'auteur et du début du message.
+      if (message.repond_a_id || message.repond_a_pseudo) {
+        const citation = document.createElement("span");
+        citation.className = "chat-citation";
+        const auteurCitation = document.createElement("span");
+        auteurCitation.className = "chat-citation-auteur";
+        auteurCitation.textContent = "@" + (message.repond_a_pseudo || "?");
+        citation.appendChild(auteurCitation);
+        if (message.repond_a_extrait) {
+          const extrait = document.createElement("span");
+          extrait.className = "chat-citation-texte";
+          extrait.textContent = message.repond_a_extrait;
+          citation.appendChild(extrait);
+        }
+        bulle.appendChild(citation);
+      }
 
       const texte = document.createElement("span");
       texte.className = "chat-texte";
@@ -1203,7 +1923,7 @@
 
     idsMessagesAffiches = nouveauxIds;
     premierChargementMessages = false;
-    majApercuChat();
+    planifierExpirationMessages();
 
     if (forceBas || etaitEnBas) {
       // Tout en bas d'un coup à l'ouverture / après envoi, en douceur pour un message reçu.
@@ -1241,15 +1961,39 @@
     }
   });
 
-  $("btn-ouvrir-chat").addEventListener("click", ouvrirChatPlein);
-  $("btn-fermer-chat").addEventListener("click", fermerChatPlein);
+  // Un clic sur une bulle (ou Entrée/Espace) la choisit comme message auquel répondre.
+  $("chat-messages").addEventListener("click", (evenement) => {
+    const bulle = evenement.target.closest(".chat-bulle");
+    if (!bulle || !chatActif) return;
+    choisirReponseMessage(
+      bulle.dataset.repondreId,
+      bulle.dataset.repondrePseudo,
+      bulle.dataset.repondreExtrait
+    );
+  });
+
+  $("btn-annuler-reponse").addEventListener("click", () => {
+    annulerReponseMessage();
+  });
+
+  // Depuis l'onglet Flamme : la carte du groupe ouvre le chat du Groupe Flamme.
+  $("btn-ouvrir-chat").addEventListener("click", () => {
+    if (groupeActuel) {
+      ouvrirDiscussionGroupe(groupeActuel.id);
+    }
+  });
+  $("btn-fermer-chat").addEventListener("click", () => {
+    fermerChatPlein();
+  });
 
   // --- Envoyer un message (bouton uniquement : Entrée fait un retour à la ligne) ---
   $("form-chat").addEventListener("submit", async (evenement) => {
     evenement.preventDefault();
-    if (!utilisateurCourant || !groupeActuel) {
+    if (!utilisateurCourant || !chatActif) {
       return;
     }
+    const conversation = chatActif;
+    const conversationId = conversation.conversationId;
 
     const message = $("msg-chat");
     const bouton = $("btn-envoyer-message");
@@ -1268,24 +2012,51 @@
       return;
     }
 
+    // Le message auquel on répond (facultatif) : son identifiant part avec le message.
+    const cibleId = reponseCible ? reponseCible.id : null;
+
     bouton.disabled = true;
     bouton.setAttribute("aria-busy", "true");
     try {
-      const { data, error } = await supabase.rpc("envoyer_message", { p_contenu: texte });
+      const params = { p_contenu: texte, p_repond_a_id: cibleId };
+      if (conversation.type === "prive") {
+        params.p_destinataire_id = conversation.amiId;
+      }
+      const { data, error } = await supabase.rpc(
+        conversation.type === "prive" ? "envoyer_message_prive" : "envoyer_message_groupe",
+        params
+      );
+      // Déconnecté ou conversation changée pendant l'envoi : on n'affiche rien ici.
+      if (!utilisateurCourant || !chatActif || chatActif.conversationId !== conversationId) {
+        return;
+      }
       if (error) {
         afficherMessage(message, messageErreurChat(error), "erreur");
+        if (error.message && error.message.indexOf("MESSAGE_CIBLE_INTROUVABLE") !== -1) {
+          reponseCible = null;
+          majBarreReponse();
+          majSelectionBulle();
+        }
         return;
       }
       champ.value = "";
       majCompteurChat();
       ajusterHauteurSaisie();
+      reponseCible = null;
+      majBarreReponse();
       // Ajoute le message tout de suite, sans attendre le temps réel.
-      if (data && !messagesGroupe.some((m) => String(m.id) === String(data.id))) {
-        messagesGroupe.push(data);
+      if (data && data.id && !messagesChat.some((m) => String(m.id) === String(data.id))) {
+        messagesChat.push(data);
       }
       afficherMessages(true);
+      majSelectionBulle();
+      // La liste des conversations (aperçu, heure) et le badge se mettent à jour.
+      chargerConversations(true);
       champ.focus();
     } catch (erreur) {
+      if (!utilisateurCourant || !chatActif || chatActif.conversationId !== conversationId) {
+        return;
+      }
       afficherMessage(message, "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.", "erreur");
     } finally {
       bouton.disabled = false;
@@ -2913,6 +3684,8 @@
   let appuiDebut = 0;               // Pour distinguer un appui long (pause) d'un simple clic
   let appuiAnnuleClic = false;
   let focusAvantStory = null;
+  let reponseStory = null;          // Réponse à une story en cours { storyId, auteurId, pseudo, enCours }
+  let focusAvantReponseStory = null;
   const marquagesStoriesEnCours = new Set();
 
   // --- Petits utilitaires ---
@@ -2990,6 +3763,8 @@
     desarmerSuppressionCarte();
     fermerDialogueCreationStory(true);
     fermerStoryPleinEcran(false);
+    fermerDialogueReponseStory(false);
+    reinitialiserReponseStory();
     maStory = null;
     mesStoriesListe = [];
     storiesAmis = [];
@@ -3207,6 +3982,9 @@
     repondre.className = "stories-ligne-btn-repondre";
     repondre.textContent = "Répondre";
     repondre.dataset.actionStory = "repondre";
+    repondre.dataset.storyId = String(derniere.id || "");
+    repondre.dataset.storyAuteurId = auteurId;
+    repondre.dataset.storyAuteurPseudo = pseudo;
     repondre.setAttribute("aria-label", "Répondre à la story de @" + pseudo);
     actions.appendChild(repondre);
 
@@ -3216,10 +3994,176 @@
     return ligne;
   }
 
-  // --- Répondre à une story (la messagerie privée arrive à l'étape 6) ---
-  function repondreStory() {
-    toastAmis("La réponse à une story sera disponible avec la messagerie privée (étape 6).", "", 4000);
+  // --- Répondre à une story : envoie un message privé à son auteur (bêta, étape 6) ---
+  function majCompteurReponseStory() {
+    const champ = $("story-reponse-texte");
+    const compteur = $("story-reponse-compteur");
+    if (!champ || !compteur) return;
+    const longueur = [...champ.value].length;
+    compteur.textContent = longueur + "/" + MAX_MESSAGE;
+    compteur.classList.toggle("limite", longueur >= MAX_MESSAGE);
   }
+
+  function ouvrirDialogueReponseStory(story) {
+    if (!utilisateurCourant || !story || !story.id) return;
+    if (story.auteur_id && story.auteur_id === utilisateurCourant.id) return;
+    const dejaOuvert = !!reponseStory;
+    if (!dejaOuvert) {
+      const actif = document.activeElement;
+      focusAvantReponseStory = actif && actif !== document.body ? actif : null;
+    }
+    const pseudo = story.auteur_pseudo || "cet ami";
+    reponseStory = {
+      storyId: story.id,
+      auteurId: story.auteur_id || null,
+      pseudo: pseudo,
+      enCours: false
+    };
+    $("story-reponse-aide").textContent =
+      "Ton message part en privé à @" + pseudo + ". Il apparaîtra comme « Réponse à ta story ».";
+    const champ = $("story-reponse-texte");
+    champ.value = "";
+    majCompteurReponseStory();
+    viderMessage($("story-reponse-message"));
+    $("story-reponse-dialogue").classList.remove("cache");
+    // La story en cours de lecture est mise en pause tant que le dialogue est ouvert.
+    mettreEnPause();
+    champ.focus();
+  }
+
+  function fermerDialogueReponseStory(rendreFocus) {
+    const etat = reponseStory;
+    if (!etat) return;
+    reponseStory = null;
+    const focus = focusAvantReponseStory;
+    focusAvantReponseStory = null;
+    $("story-reponse-dialogue").classList.add("cache");
+    $("story-reponse-texte").value = "";
+    $("story-reponse-compteur").textContent = "0/" + MAX_MESSAGE;
+    $("story-reponse-compteur").classList.remove("limite");
+    $("btn-envoyer-reponse-story").disabled = false;
+    $("btn-envoyer-reponse-story").removeAttribute("aria-busy");
+    viderMessage($("story-reponse-message"));
+    // Si la visionneuse est toujours ouverte (et sans menu), la story reprend.
+    if (storyOuverte && !menuStoryOuvert) {
+      reprendreProgression();
+    }
+    if (rendreFocus !== false) {
+      if (focus && document.contains(focus)) {
+        focus.focus({ preventScroll: true });
+      } else if (storyOuverte) {
+        $("btn-repondre-story").focus({ preventScroll: true });
+      }
+    }
+    return etat;
+  }
+
+  async function envoyerReponseStory(evenement) {
+    evenement.preventDefault();
+    if (!utilisateurCourant || !reponseStory || reponseStory.enCours) return;
+    const etat = reponseStory;
+    const message = $("story-reponse-message");
+    const champ = $("story-reponse-texte");
+    const bouton = $("btn-envoyer-reponse-story");
+    viderMessage(message);
+
+    const texte = champ.value.trim();
+    if (texte.length === 0) {
+      afficherMessage(message, "Écris ta réponse avant de l'envoyer.", "erreur");
+      champ.focus();
+      return;
+    }
+    if ([...texte].length > MAX_MESSAGE) {
+      afficherMessage(message, "Message trop long : 500 caractères maximum.", "erreur");
+      champ.focus();
+      return;
+    }
+
+    etat.enCours = true;
+    bouton.disabled = true;
+    bouton.setAttribute("aria-busy", "true");
+    try {
+      const data = await appelAmis("repondre_story", {
+        p_story_id: etat.storyId,
+        p_contenu: texte
+      });
+      if (!utilisateurCourant) return;
+      if (reponseStory === etat) {
+        fermerDialogueReponseStory();
+      }
+      toastAmis("Réponse envoyée à @" + etat.pseudo + ".", "succes", 3500);
+      // La conversation privée avec l'auteur (aperçu, non-lus, badge) se met à jour.
+      chargerConversations(true);
+      // Si la discussion avec cet ami est ouverte, sa réponse y apparaît tout de suite.
+      if (chatActif && data && (
+        String(chatActif.conversationId) === String(data.conversation_id) ||
+        (chatActif.type === "prive" && etat.auteurId && String(chatActif.amiId) === String(etat.auteurId))
+      )) {
+        rafraichirChatDepuisTempsReel();
+      }
+    } catch (erreur) {
+      if (!utilisateurCourant || reponseStory !== etat) return;
+      etat.enCours = false;
+      afficherMessage(message, messageErreurChat(erreur), "erreur");
+      const code = erreur && erreur.message ? erreur.message : "";
+      if (code.indexOf("STORY_INTROUVABLE") !== -1) {
+        // Story expirée ou supprimée entre-temps : la liste sera à jour au prochain retour.
+        chargerStories(true);
+      }
+    } finally {
+      bouton.disabled = false;
+      bouton.removeAttribute("aria-busy");
+    }
+  }
+
+  // Répond à la story donnée (depuis la visionneuse ou la liste des stories).
+  function repondreStory(story) {
+    if (!story) {
+      toastAmis("Cette story n'est plus disponible.", "erreur", 4000);
+      return;
+    }
+    ouvrirDialogueReponseStory(story);
+  }
+
+  function reinitialiserReponseStory() {
+    reponseStory = null;
+    focusAvantReponseStory = null;
+    $("story-reponse-dialogue").classList.add("cache");
+    $("story-reponse-texte").value = "";
+    $("story-reponse-compteur").textContent = "0/" + MAX_MESSAGE;
+    $("story-reponse-compteur").classList.remove("limite");
+    $("btn-envoyer-reponse-story").disabled = false;
+    $("btn-envoyer-reponse-story").removeAttribute("aria-busy");
+    viderMessage($("story-reponse-message"));
+  }
+
+  $("form-reponse-story").addEventListener("submit", envoyerReponseStory);
+
+  $("story-reponse-texte").addEventListener("input", () => {
+    majCompteurReponseStory();
+    if ($("story-reponse-message").textContent) {
+      viderMessage($("story-reponse-message"));
+    }
+  });
+
+  $("btn-annuler-reponse-story").addEventListener("click", () => {
+    fermerDialogueReponseStory();
+  });
+
+  $("story-reponse-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("story-reponse-dialogue")) {
+      fermerDialogueReponseStory();
+    }
+  });
+
+  // Échap ferme le dialogue de réponse (sans fermer la story derrière).
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && reponseStory) {
+      evenement.preventDefault();
+      evenement.stopImmediatePropagation();
+      fermerDialogueReponseStory();
+    }
+  });
 
   // --- Ouvrir les stories (les miennes ou celles d'un ami) ---
   function ouvrirMesStories() {
@@ -3327,7 +4271,19 @@
     } else if (action === "ouvrir-ami") {
       ouvrirStoriesAmi(cible.dataset.storyAuteurId);
     } else if (action === "repondre") {
-      repondreStory();
+      // Bouton « Répondre » d'une ligne de story : on retrouve la story concernée.
+      const storyId = cible.dataset.storyId || "";
+      let story = storyOuverte && storyListe[storyIndex] && String(storyListe[storyIndex].id) === String(storyId)
+        ? storyListe[storyIndex]
+        : storiesAmis.find((s) => String(s.id) === String(storyId));
+      if (!story) {
+        story = {
+          id: storyId,
+          auteur_id: cible.dataset.storyAuteurId || null,
+          auteur_pseudo: cible.dataset.storyAuteurPseudo || "?"
+        };
+      }
+      repondreStory(story);
     }
   }
 
@@ -3714,6 +4670,8 @@
     storyEnPause = false;
     $("story-barre-progression").style.width = "0%";
     lancerProgression();
+    // Un dialogue de réponse est ouvert par-dessus : la story reste en pause.
+    if (reponseStory) mettreEnPause();
   }
 
   function marquerStoryVuee(story) {
@@ -3884,7 +4842,7 @@
     if (!storyOuverte) return;
     const story = storyListe[storyIndex];
     if (story && !story.est_mienne) {
-      repondreStory();
+      repondreStory(story);
     }
   });
 
@@ -3983,11 +4941,15 @@
       viderMessage($("msg-flammer"));
       montrerEcran("connecte");
       // Nouveau compte : on repart d'un onglet Amis et d'un onglet Stories vierges,
-      // et on écoute le temps réel des amis.
+      // et on écoute le temps réel des amis et des messages.
       if (!etaitConnecte) {
         reinitialiserAmis();
         reinitialiserStories();
+        reinitialiserMessagerie();
         abonnerAmis();
+        abonnerMessagesTempsReel();
+        // La pastille de non-lus de l'onglet Messages est utile depuis n'importe quel onglet.
+        chargerConversations(true);
       }
       // Rouvre le dernier onglet utilisé, sinon Messages.
       choisirOnglet(lireOngletMemoire() || ONGLET_DEFAUT);
@@ -3999,13 +4961,7 @@
       groupeActuel = null;
       etatFlamme = null;
       desabonnerFlamme();
-      desabonnerMessages();
-      fermerChatPlein(false);
-      reinitialiserMessages();
-      $("chat-saisie").value = "";
-      $("chat-saisie").style.height = "";
-      $("chat-saisie").style.overflowY = "";
-      majCompteurChat();
+      reinitialiserMessagerie();
       reinitialiserMascotte();
       reinitialiserProfil();
       reinitialiserStories();

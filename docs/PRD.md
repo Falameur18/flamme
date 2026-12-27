@@ -95,7 +95,8 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 - **Visibilité** : amis acceptés uniquement, jamais publique. Un non-ami ne peut rien voir (vérifié côté serveur).
 - **Vues** : enregistrée une fois par spectateur ; compteur et liste des vues visibles **uniquement par l'auteur**.
 - L'auteur peut **supprimer** sa story avant l'expiration.
-- **Répondre / réagir** à une story = envoyer un message privé à l'auteur (avec la mention « Réponse à ta story »).
+- **Répondre / réagir** à une story = envoyer un message privé à l'auteur (avec la mention « Réponse à ta story »),
+  depuis la liste des stories ou la visionneuse ; le message arrive dans la conversation privée (étape 6).
 - Suppression automatique des stories expirées (entrées + fichiers).
 
 ### Messages (privés et Groupe Flamme)
@@ -105,8 +106,15 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
   de la même façon pour l'expéditeur et tous les destinataires, puis il est **supprimé réellement**.
 - Le **chat du Groupe Flamme** suit la même règle (changement par rapport au chat actuel qui garde tout).
 - **Non-lus** : compteur par conversation, pastille sur l'onglet Messages.
-- **Blocage** : impossible d'écrire à quelqu'un qui nous a bloqués (ou qu'on a bloqués).
-- Envoi interdit aux non-amis pour une conversation privée (vérifié côté serveur).
+- **Blocage** : impossible d'écrire à quelqu'un qui nous a bloqués (ou qu'on a bloqués) ; la conversation
+  privée et son historique deviennent aussi illisibles (vérifié côté serveur).
+- Envoi et lecture interdits aux non-amis pour une conversation privée (vérifié côté serveur).
+- **Répondre à un message** (ajout validé le 26/12/2026) : toucher une bulle la cite dans la réponse
+  (barre « Réponse à … » au-dessus de la saisie, citation affichée dans la bulle envoyée).
+- **Réponse à une story** : depuis la liste des stories ou la visionneuse, la réponse part comme
+  message privé à l'auteur avec la mention « Réponse à ta story » (1 à 500 caractères ; story expirée refusée).
+- **Nettoyage automatique** : une fonction planifiée toutes les 10 minutes supprime réellement les
+  stories expirées (entrée + photo stockée) et les messages expirés, en plus de leur masquage immédiat à l'écran.
 
 ### Groupe Flamme et dragon
 - **4 membres exactement**. Chaque membre vaut **25 %** ; une validation par membre et par jour de référence ;
@@ -135,6 +143,7 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | Suppression automatique 24 h | **partout** : stories, messages privés ET chat du Groupe Flamme — l'entrée **et** le fichier stocké sont réellement supprimés par le serveur (pas seulement cachés à l'écran) | ✅ confirmé (23/12/2026) |
 | Story texte | 300 caractères max | ✅ confirmé (23/12/2026) |
 | Messages texte | 1 à 500 caractères, retours à la ligne conservés | ✅ confirmé (23/12/2026) |
+| Répondre à un message | toucher une bulle la cite dans la réponse envoyée | ✅ confirmé (26/12/2026) |
 | Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | ✅ confirmé (23/12/2026) |
 | Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
 | Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
