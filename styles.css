@@ -3942,10 +3942,6 @@ body.stories-ouvert .onglet:focus-visible {
   box-shadow: 0 0 20px rgba(255, 122, 26, 0.15);
 }
 
-.stories-ligne-avec-apercu {
-  align-items: flex-start;
-}
-
 .stories-ligne-ajouter {
   cursor: pointer;
 }
@@ -3959,9 +3955,14 @@ body.stories-ouvert .onglet:focus-visible {
   justify-content: center;
   width: 54px;
   height: 54px;
-  padding: 2.5px;
+  padding: 3.5px;
   border-radius: 50%;
   background: conic-gradient(from 200deg, #ff7a1a, #ffc53d, #ff5ea8, #8b5cff, #ff7a1a);
+}
+
+/* Aucune story : anneau neutre autour de l'avatar « Ajouter à mon statut ». */
+.stories-ligne-ajouter .stories-avatar {
+  background: rgba(165, 130, 255, 0.3);
 }
 
 .stories-avatar-ami {
@@ -4036,42 +4037,7 @@ body.stories-ouvert .onglet:focus-visible {
   text-overflow: ellipsis;
 }
 
-/* Aperçu de ma story (texte et/ou photo) */
-.stories-ligne-apercu {
-  margin-top: 6px;
-  max-width: 220px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.3);
-}
-
-.stories-ligne-texte {
-  margin: 0;
-  padding: 10px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: #ffffff;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.stories-ligne-image {
-  display: block;
-  width: 100%;
-  height: 120px;
-  object-fit: cover;
-}
-
-/* Pied de « Mon statut » : nombre de vues + supprimer */
-.stories-ligne-pied {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 8px;
-}
-
+/* Nombre de vues dans « Mon statut » */
 .stories-ligne-vues {
   font-size: 12px;
   font-weight: 800;
@@ -4109,6 +4075,19 @@ body.stories-ouvert .onglet:focus-visible {
   background: linear-gradient(135deg, #d92d4b, #a51e42);
   border-color: rgba(255, 120, 145, 0.55);
   color: #ffffff;
+}
+
+/* Très petits écrans (≤ 360 px) : cartes un peu plus compactes pour garder
+   le nombre de vues et l'heure lisibles à côté du bouton Supprimer. */
+@media (max-width: 360px) {
+  .stories-ligne {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .stories-ligne-btn-supprimer {
+    padding: 7px 10px;
+  }
 }
 
 /* --- Lignes des amis (récents / consultés) --- */
@@ -4302,19 +4281,27 @@ body.stories-ouvert .onglet:focus-visible {
   text-overflow: ellipsis;
 }
 
+/* Barre de progression segmentée : un trait par story de la personne. */
 .story-progression {
   position: absolute;
   top: calc(66px + env(safe-area-inset-top));
   left: 12px;
   right: 12px;
   z-index: 5;
+  display: flex;
+  gap: 4px;
   height: 3px;
+}
+
+.story-segment {
+  flex: 1 1 0;
+  height: 100%;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
   overflow: hidden;
 }
 
-.story-barre-progression {
+.story-segment-remplissage {
   width: 0%;
   height: 100%;
   border-radius: 999px;
@@ -4356,6 +4343,32 @@ body.stories-ouvert .onglet:focus-visible {
   max-height: 100%;
   border-radius: 18px;
   object-fit: contain;
+}
+
+/* Photo + légende : la photo occupe l'espace, la légende est calée en bas. */
+.story-contenu-avec-photo {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.story-contenu-avec-photo .story-contenu-image {
+  order: 1;
+  flex: 1 1 0;
+  min-height: 0;
+  width: auto;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+}
+
+.story-contenu-avec-photo .story-contenu-texte {
+  order: 2;
+  flex: none;
+  max-width: 100%;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
 }
 
 .story-pied {
