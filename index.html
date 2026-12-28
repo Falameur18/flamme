@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Flamme 🔥</title>
   <meta name="description" content="Flamme : garde ta flamme vivante avec tes 4 potes.">
+  <meta name="theme-color" content="#12092a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Flamme">
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔥</text></svg>">
+  <link rel="apple-touch-icon" href="assets/icones/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="chargement">
@@ -608,6 +615,21 @@
       <h2 id="overlay-nom" class="overlay-nom">Bébé dragon</h2>
       <p id="overlay-detail" class="overlay-detail"></p>
       <button id="btn-fermer-overlay" class="btn btn-overlay" type="button">Trop bien ! 🔥</button>
+    </div>
+  </div>
+
+  <!-- Application installable (PWA) : demande d'installation à l'entrée -->
+  <div id="install-dialogue" class="install-fond cache">
+    <div class="install-carte" role="dialog" aria-modal="true" aria-labelledby="install-titre" aria-describedby="install-texte">
+      <button id="btn-fermer-install-x" class="install-x" type="button" aria-label="Fermer">✕</button>
+      <img class="install-icone" src="assets/icones/icone-192.png" alt="" width="86" height="86">
+      <h3 id="install-titre" class="install-titre">Installer Flamme</h3>
+      <p id="install-texte" class="install-texte">Installe Flamme sur ton appareil pour l'ouvrir comme une vraie app, en un geste.</p>
+      <p id="install-aide-ios" class="install-aide cache">Sur iPhone : touche <strong>Partager</strong> en bas de l'écran, puis <strong>« Sur l'écran d'accueil »</strong>.</p>
+      <div class="install-actions">
+        <button id="btn-install-plus-tard" class="install-btn install-btn-plus-tard" type="button">Plus tard</button>
+        <button id="btn-installer-app" class="install-btn install-btn-ok" type="button">Installer</button>
+      </div>
     </div>
   </div>
 

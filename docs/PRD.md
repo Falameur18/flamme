@@ -61,6 +61,7 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
 | 12 | Expiration 24 h des messages (privés + Groupe Flamme) | **Bêta** |
 | 13 | Notifications internes simples (pastilles, rappel de flamme dans l'app) | **Bêta** |
 | 14 | Ajustements onglet Flamme : états des membres, groupe incomplet, niveau simple | **Bêta** |
+| 15 | Installation de l'app (PWA) : manifeste, icônes, service worker, invitation à installer à l'entrée | **Bêta** (ajout validé le 28/12/2026) |
 
 **Hors bêta — repoussé en V2 (voir `BACKLOG.md`)** : vocaux, vidéos, stickers, photos et vidéos dans les
 messages, récompenses et badges, classement, appels audio / vidéo, notifications push, présence en ligne,
@@ -159,6 +160,18 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 - **Rappel de flamme** dans l'onglet Flamme si le membre n'a pas encore validé (« Il reste X h avant minuit »).
 - Pas de notifications push en bêta (V2).
 
+### Application installable (PWA, ajout validé le 28/12/2026)
+- Flamme est une **application web installable** sur Android (Chrome) et sur ordinateur (Chrome / Edge),
+  sans passer par un magasin d'applications et sans service payant : `manifest.json`, icônes 192 px, 512 px
+  et maskable, `service worker` minimal (réseau d'abord, copie de secours hors ligne des fichiers de l'app).
+- **À l'entrée dans l'app**, une fenêtre « Installer Flamme » propose d'installer l'application
+  (boutons **Installer** et **Plus tard**, croix de fermeture, Échap ou clic à côté). Le bouton Installer
+  déclenche la vraie boîte d'installation du navigateur.
+- Sur **iPhone** (pas de boîte native), la fenêtre affiche le mode d'emploi : Partager → « Sur l'écran d'accueil ».
+- **Plus tard** reporte l'invite de 24 h ; une fois l'application installée (ou ouverte en mode application),
+  l'invite ne s'affiche plus. L'installation ne bloque jamais l'utilisation de Flamme.
+- Pas de notifications push : elles restent en V2 (voir `BACKLOG.md`).
+
 ## 7. Décisions de l'étape 0 (à confirmer)
 
 | Sujet | Choix retenu pour la bêta | État |
@@ -171,6 +184,7 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | Répondre à un message | toucher une bulle la cite dans la réponse envoyée | ✅ confirmé (26/12/2026) |
 | Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | ✅ confirmé (23/12/2026) |
 | Retirer un membre / quitter le groupe | créateur seul peut retirer un autre membre ; tout membre peut partir ; départ du créateur = rôle transmis au plus ancien membre restant ; dernier membre = groupe supprimé | ✅ confirmé (27/12/2026) |
+| Installation de l'application | PWA installable (manifeste, icônes, service worker) ; fenêtre « Installer Flamme » à l'entrée (Installer / Plus tard) ; iPhone : Partager → « Sur l'écran d'accueil » ; report de 24 h après « Plus tard » | ✅ confirmé (28/12/2026) |
 | Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
 | Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
 | Maquettes | 5 onglets (Stories validé le 25/12/2026, onglet Flamme validé le 27/12/2026) ; pas d'appels, pas de classement, pas de publications | validé |
@@ -195,10 +209,11 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | A13 | L'onglet Flamme reprend la maquette mobile (en-tête, mascotte + niveau, flamme collective, carte groupe 4/4 avec avatars et statuts réels, chat du groupe) sans débordement horizontal. |
 | A14 | Le créateur peut retirer un autre membre, tout membre peut quitter le groupe ; le départ du créateur transmet le rôle et le départ du dernier membre supprime le groupe et son chat (vérifié côté serveur). |
 | A15 | L'anneau d'avatar d'un ami comporte un segment par story active ; une story photo affiche sa légende en bas. |
+| A16 | L'app est installable (manifeste, icônes, service worker) et, à l'entrée, propose de l'installer ; « Plus tard » reporte l'invite de 24 h et l'installation ne bloque jamais l'app. |
 
 ## 9. Stack et contraintes
 
-- **Front** : HTML / CSS / JavaScript simple, sans framework ; **Supabase** (comptes, base, temps réel, stockage) ; **Netlify**.
+- **Front** : HTML / CSS / JavaScript simple, sans framework ; **Supabase** (comptes, base, temps réel, stockage) ; **Netlify**. Application installable (PWA) sans dépendance ni build.
 - **Coût** : 0 €/mois. Stockage Supabase inclus : **1 Go** → d'où les limites strictes et le nettoyage automatique à 24 h.
 - **Design** : mobile-first Android, thème sombre violet / orange (identité actuelle), cartes arrondies, halos,
   mascotte dragon ; les maquettes du cahier des charges servent de référence d'esprit, et l'onglet Flamme suit

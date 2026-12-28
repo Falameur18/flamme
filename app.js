@@ -5192,6 +5192,160 @@
   });
 
   // =====================================================================
+  // INSTALLATION DE L'APPLICATION (PWA)
+  // =====================================================================
+  const CLE_INSTALL_REPORTE = "flamme_install_reportee";
+  const DELAI_INSTALL_REPORTE = 24 * 60 * 60 * 1000; // On redemande au bout de 24 h
+  const FENETRE_INVITE_INSTALL = 15000;              // Invite seulement à l'entrée dans l'app
+  let inviteInstall = null;          // Événement beforeinstallprompt gardé pour le bouton Installer
+  let dialogueInstallOuvert = false;
+  let focusAvantInstall = null;
+  const debutPage = Date.now();
+
+  function applicationInstallee() {
+    const modeStandalone = window.matchMedia
+      && window.matchMedia("(display-mode: standalone)").matches;
+    return !!modeStandalone || window.navigator.standalone === true;
+  }
+
+  function estTerminalApple() {
+    const agent = navigator.userAgent || "";
+    return /iphone|ipad|ipod/i.test(agent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function installationReportee() {
+    try {
+      const report = Number(window.localStorage.getItem(CLE_INSTALL_REPORTE) || 0);
+      return report > 0 && Date.now() - report < DELAI_INSTALL_REPORTE;
+    } catch (erreur) {
+      return false;
+    }
+  }
+
+  function reporterInstallation() {
+    try {
+      window.localStorage.setItem(CLE_INSTALL_REPORTE, String(Date.now()));
+    } catch (erreur) {
+      // Stockage indisponible : l'invite reviendra simplement à la prochaine visite.
+    }
+  }
+
+  function autreDialogueOuvert() {
+    return !!document.querySelector(
+      ".fl-dialogue-fond:not(.cache), #story-reponse-dialogue:not(.cache), "
+      + "#story-visionneuse:not(.cache), #ecran-chat:not(.cache)"
+    );
+  }
+
+  function ouvrirDialogueInstall() {
+    const dialogue = $("install-dialogue");
+    if (!dialogue || dialogueInstallOuvert) return;
+    const boutonInstaller = $("btn-installer-app");
+    const aideIOS = $("install-aide-ios");
+    const boutonPlusTard = $("btn-install-plus-tard");
+    if (inviteInstall) {
+      boutonInstaller.classList.remove("cache");
+      aideIOS.classList.add("cache");
+      boutonPlusTard.textContent = "Plus tard";
+    } else if (estTerminalApple()) {
+      boutonInstaller.classList.add("cache");
+      aideIOS.classList.remove("cache");
+      boutonPlusTard.textContent = "Compris";
+    } else {
+      return;
+    }
+    focusAvantInstall = document.activeElement;
+    dialogueInstallOuvert = true;
+    dialogue.classList.remove("cache");
+    document.body.classList.add("install-ouverte");
+    (inviteInstall ? boutonInstaller : boutonPlusTard).focus({ preventScroll: true });
+  }
+
+  function fermerDialogueInstall(reportee) {
+    const dialogue = $("install-dialogue");
+    if (!dialogue || !dialogueInstallOuvert) return;
+    dialogue.classList.add("cache");
+    document.body.classList.remove("install-ouverte");
+    dialogueInstallOuvert = false;
+    if (reportee) reporterInstallation();
+    if (focusAvantInstall && typeof focusAvantInstall.focus === "function") {
+      focusAvantInstall.focus({ preventScroll: true });
+    }
+    focusAvantInstall = null;
+  }
+
+  function proposerInstallation() {
+    if (applicationInstallee() || dialogueInstallOuvert || installationReportee()) return;
+    if (!inviteInstall && !estTerminalApple()) return;
+    if (document.body.classList.contains("chargement") || autreDialogueOuvert()) return;
+    ouvrirDialogueInstall();
+  }
+
+  function proposerInstallationAuDemarrage() {
+    if (applicationInstallee() || installationReportee()) return;
+    if (inviteInstall || estTerminalApple()) {
+      window.setTimeout(proposerInstallation, 700);
+    }
+  }
+
+  // Chrome / Edge / Android : le navigateur prévient quand l'app peut être installée.
+  window.addEventListener("beforeinstallprompt", (evenement) => {
+    evenement.preventDefault();
+    inviteInstall = evenement;
+    const dansLaFenetre = Date.now() - debutPage < FENETRE_INVITE_INSTALL;
+    if (dansLaFenetre && !document.body.classList.contains("chargement")) {
+      window.setTimeout(proposerInstallation, 350);
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    inviteInstall = null;
+    try {
+      window.localStorage.removeItem(CLE_INSTALL_REPORTE);
+    } catch (erreur) {
+      // Rien à nettoyer si le stockage est indisponible.
+    }
+    fermerDialogueInstall(false);
+  });
+
+  $("btn-installer-app").addEventListener("click", () => {
+    const evenement = inviteInstall;
+    if (!evenement) {
+      fermerDialogueInstall(true);
+      return;
+    }
+    inviteInstall = null;
+    const bouton = $("btn-installer-app");
+    bouton.disabled = true;
+    const terminer = (choix) => {
+      bouton.disabled = false;
+      fermerDialogueInstall(!(choix && choix.outcome === "accepted"));
+    };
+    try {
+      evenement.prompt();
+      Promise.resolve(evenement.userChoice).then(terminer).catch(() => terminer(null));
+    } catch (erreur) {
+      terminer(null);
+    }
+  });
+  $("btn-install-plus-tard").addEventListener("click", () => fermerDialogueInstall(true));
+  $("btn-fermer-install-x").addEventListener("click", () => fermerDialogueInstall(true));
+  $("install-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("install-dialogue")) fermerDialogueInstall(true);
+  });
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && dialogueInstallOuvert) {
+      fermerDialogueInstall(true);
+    }
+  });
+
+  // Le service worker rend l'app installable et garde une copie de secours hors ligne.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -5252,6 +5406,7 @@
     })
     .finally(() => {
       document.body.classList.remove("chargement");
+      proposerInstallationAuDemarrage();
     });
 
   // À chaque changement (connexion, déconnexion, rafraîchissement de session).

@@ -6706,3 +6706,178 @@ body.flamme-ouverte .onglet:focus-visible,
     box-shadow: 0 0 70px rgba(90, 40, 200, 0.35);
   }
 }
+
+/* ============================================================
+   APPLICATION INSTALLABLE (PWA) : demande à l'entrée
+   ============================================================ */
+body.install-ouverte {
+  overflow: hidden;
+}
+
+.install-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 50% 18%, rgba(122, 63, 242, 0.4), transparent 55%),
+    rgba(5, 2, 15, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.install-carte {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  padding: 26px 20px 20px;
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 138, 40, 0.28), transparent 55%),
+    linear-gradient(165deg, #2a1550, #0f0720);
+  border: 1px solid rgba(190, 150, 255, 0.35);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  color: #ffffff;
+  text-align: center;
+  animation: install-apparition 0.22s ease-out;
+}
+
+@keyframes install-apparition {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.install-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d7c9ff;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.install-icone {
+  display: block;
+  width: 86px;
+  height: 86px;
+  margin: 0 auto 12px;
+  border-radius: 22px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(255, 170, 70, 0.35);
+}
+
+.install-titre {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #ffffff;
+}
+
+.install-texte {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #c7b6ee;
+}
+
+.install-aide {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(165, 130, 255, 0.28);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #dcd0ff;
+}
+
+.install-aide strong {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.install-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.install-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.install-btn-plus-tard {
+  border: 1px solid rgba(165, 130, 255, 0.32);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.install-btn-plus-tard:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.install-btn-ok {
+  border: 0;
+  background: linear-gradient(135deg, #ff8a1f, #ffb43c);
+  color: #2a1200;
+  box-shadow: 0 8px 22px rgba(255, 138, 40, 0.4);
+}
+
+.install-btn-ok:active {
+  transform: translateY(1px);
+}
+
+.install-btn-ok:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.install-x:focus-visible,
+.install-btn:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+@media (max-width: 340px) {
+  .install-carte {
+    padding: 22px 14px 16px;
+  }
+
+  .install-icone {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+  }
+
+  .install-titre {
+    font-size: 19px;
+  }
+}
