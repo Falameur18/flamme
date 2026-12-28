@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Flamme 🔥</title>
   <meta name="description" content="Flamme : garde ta flamme vivante avec tes 4 potes.">
+  <meta name="theme-color" content="#12092a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Flamme">
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔥</text></svg>">
+  <link rel="apple-touch-icon" href="assets/icones/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="chargement">
@@ -214,9 +221,7 @@
               <button id="btn-menu-story" class="story-menu" type="button" aria-label="Options de la story" aria-haspopup="menu" aria-expanded="false">⋮</button>
             </header>
 
-            <div class="story-progression" aria-hidden="true">
-              <div id="story-barre-progression" class="story-barre-progression"></div>
-            </div>
+            <div id="story-progression" class="story-progression" aria-hidden="true"></div>
 
             <div class="story-contenu" id="story-contenu"></div>
 
@@ -233,93 +238,123 @@
           </div>
         </div>
 
-        <!-- Onglet Flamme -->
-        <section id="onglet-flamme" class="panneau cache" aria-label="Flamme">
+        <!-- Onglet Flamme (refonte : même esprit que la maquette validée) -->
+        <section id="onglet-flamme" class="panneau panneau-flamme cache" aria-label="Flamme">
+          <header class="fl-entete">
+            <div class="fl-entete-marque">
+              <span class="fl-entete-logo" aria-hidden="true">🔥</span>
+              <div class="fl-entete-textes">
+                <h3 class="fl-entete-titre">Flamme</h3>
+                <p class="fl-entete-sous">Ton cercle d'amis</p>
+              </div>
+            </div>
+            <div class="fl-entete-actions">
+              <button id="btn-flamme-amis" class="fl-entete-btn" type="button" aria-label="Ouvrir l'onglet Amis" title="Mes amis">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.9 0-7 2.1-7 4.7V19h14v-1.3C16 15.1 12.9 13 9 13Zm8-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm.5 2.2c2.7.4 4.5 2 4.5 4.1V19h-4v-1.3c0-1.3-.5-2.5-1.4-3.5.3 0 .6 0 .9 0Z"/></svg>
+              </button>
+              <button id="btn-flamme-reglages" class="fl-entete-btn" type="button" aria-label="Ouvrir mes réglages" title="Réglages">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4.9a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-.9a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4.9 2-3.4-2-1.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+              </button>
+            </div>
+          </header>
+
           <!-- Pas encore de groupe -->
-          <div id="bloc-sans-groupe">
-        <p class="tagline">Crée ton groupe de 4, ou rejoins celui d'un pote avec son code d'invitation.</p>
+          <div id="bloc-sans-groupe" class="fl-sans-groupe">
+            <div class="fl-sans-carte">
+              <div class="fl-sans-icone" aria-hidden="true">🐲</div>
+              <h4 class="fl-sans-titre">Crée ton cercle de 4</h4>
+              <p class="fl-sans-texte">Crée ton groupe de 4, ou rejoins celui d'un pote avec son code d'invitation.</p>
 
-        <form id="form-creer-groupe" novalidate>
-          <label for="groupe-nom">Nom du groupe</label>
-          <input id="groupe-nom" name="nom" type="text" maxlength="30"
-                 placeholder="ex. Les Rois du Feu" autocomplete="off" required>
-          <p id="msg-creer-groupe" class="message" role="status" aria-live="polite"></p>
-          <button type="submit" id="btn-creer-groupe" class="btn btn-principal">Créer mon groupe</button>
-        </form>
+              <form id="form-creer-groupe" class="fl-form" novalidate>
+                <label for="groupe-nom">Nom du groupe</label>
+                <input id="groupe-nom" name="nom" type="text" maxlength="30"
+                       placeholder="ex. Les Rois du Feu" autocomplete="off" required>
+                <p id="msg-creer-groupe" class="message" role="status" aria-live="polite"></p>
+                <button type="submit" id="btn-creer-groupe" class="fl-btn-principal">Créer mon groupe</button>
+              </form>
 
-        <div class="ou"><span>ou</span></div>
+              <div class="fl-ou"><span>ou</span></div>
 
-        <form id="form-rejoindre" novalidate>
-          <label for="groupe-code">Code d'invitation</label>
-          <input id="groupe-code" name="code" type="text" maxlength="6"
-                 placeholder="Ex. K7M2QX" autocomplete="off" autocapitalize="characters"
-                 spellcheck="false" required>
-          <p id="msg-rejoindre" class="message" role="status" aria-live="polite"></p>
-          <button type="submit" id="btn-rejoindre" class="btn btn-secondaire">Rejoindre un groupe</button>
-        </form>
-      </div>
-
-      <!-- Dans un groupe -->
-      <div id="bloc-groupe" class="cache">
-        <p class="nom-groupe" id="groupe-nom-affiche"></p>
-
-        <!-- Mascotte du groupe : 5 dragons illustrés qui évoluent -->
-        <div class="mascotte-carte" id="bloc-mascotte">
-          <div class="mascotte-scene">
-            <span class="mascotte-halo" aria-hidden="true"></span>
-            <span class="mascotte-etincelle e1" aria-hidden="true">✨</span>
-            <span class="mascotte-etincelle e2" aria-hidden="true">✨</span>
-            <span class="mascotte-etincelle e3" aria-hidden="true">✨</span>
-            <img id="mascotte-image" class="mascotte-image stade-1"
-                 src="assets/mascotte/stade-1.webp"
-                 alt="Mascotte du groupe : Œuf" draggable="false">
-          </div>
-          <p class="mascotte-nom" id="mascotte-nom">Œuf</p>
-          <p class="mascotte-detail" id="mascotte-detail">0 jour de flamme validé</p>
-        </div>
-
-        <div class="boite-code">
-          <span class="boite-code-label">Code d'invitation</span>
-          <strong id="groupe-code-affiche" class="code"></strong>
-          <button id="btn-copier-code" class="btn btn-mini" type="button" aria-label="Copier le code d'invitation" title="Copier le code d'invitation">Copier</button>
-          <p id="msg-copier" class="message" role="status" aria-live="polite"></p>
-        </div>
-
-        <!-- Flamme du jour -->
-        <div class="flamme-jour" id="bloc-flamme-jour">
-          <div class="flamme-entete">
-            <span class="flamme-emoji" aria-hidden="true">🔥</span>
-            <div class="flamme-titres">
-              <p class="flamme-titre">Flamme du jour</p>
-              <p class="flamme-pct"><span id="flamme-pourcentage">0</span> %</p>
+              <form id="form-rejoindre" class="fl-form" novalidate>
+                <label for="groupe-code">Code d'invitation</label>
+                <input id="groupe-code" name="code" type="text" maxlength="6"
+                       placeholder="Ex. K7M2QX" autocomplete="off" autocapitalize="characters"
+                       spellcheck="false" required>
+                <p id="msg-rejoindre" class="message" role="status" aria-live="polite"></p>
+                <button type="submit" id="btn-rejoindre" class="fl-btn-secondaire">Rejoindre un groupe</button>
+              </form>
             </div>
           </div>
 
-          <div id="jauge-flamme" class="jauge" role="progressbar"
-               aria-label="Progression de la flamme du jour"
-               aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div id="jauge-remplissage" class="jauge-remplissage"></div>
+          <!-- Dans un groupe -->
+          <div id="bloc-groupe" class="fl-groupe cache">
+            <span id="groupe-nom-affiche" class="fl-nom-groupe-sr"></span>
+
+            <!-- Héros : mascotte + carte du dragon -->
+            <section id="bloc-mascotte" class="fl-hero" aria-labelledby="mascotte-nom">
+              <div class="fl-hero-scene">
+                <span class="fl-hero-halo" aria-hidden="true"></span>
+                <span class="fl-etincelle fe1" aria-hidden="true">✨</span>
+                <span class="fl-etincelle fe2" aria-hidden="true">✨</span>
+                <span class="fl-etincelle fe3" aria-hidden="true">✨</span>
+                <img id="mascotte-image" class="fl-mascotte-image stade-1"
+                     src="assets/mascotte/stade-1.webp"
+                     alt="Mascotte du groupe : Œuf" draggable="false">
+                <span class="fl-niveau">⭐ NIVEAU <span id="flamme-niveau">00</span></span>
+              </div>
+              <div class="fl-mascotte-carte">
+                <h4 class="fl-mascotte-nom" id="mascotte-nom">Œuf</h4>
+                <p class="fl-mascotte-detail"><span class="fl-detail-emoji" aria-hidden="true">🕒</span> <span id="mascotte-detail">0 jour de flamme validé</span></p>
+                <span id="flamme-serie" class="fl-serie">🔥 Série en cours</span>
+              </div>
+            </section>
+
+            <!-- Flamme collective -->
+            <section class="fl-carte fl-collective" id="bloc-flamme-jour" aria-labelledby="fl-titre-collective">
+              <div class="fl-collective-entete">
+                <span class="fl-collective-emoji" aria-hidden="true">🔥</span>
+                <span class="fl-collective-titre" id="fl-titre-collective">Flamme collective</span>
+                <span class="fl-collective-pct"><span id="flamme-pourcentage">0</span> %</span>
+              </div>
+              <div id="jauge-flamme" class="fl-jauge" role="progressbar"
+                   aria-label="Progression de la flamme du jour"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="jauge-remplissage" class="fl-jauge-remplissage"></div>
+              </div>
+              <p id="flamme-message" class="fl-collective-message">Chargement de la flamme...</p>
+              <button id="btn-flammer" class="fl-btn-principal fl-btn-flammer" type="button">
+                <span class="fl-btn-emoji" aria-hidden="true">🔥</span>
+                <span id="btn-flammer-texte">Participer à la flamme</span>
+                <span class="fl-btn-fleche" aria-hidden="true">›</span>
+              </button>
+              <p id="msg-flammer" class="message fl-toast" role="status" aria-live="polite"></p>
+            </section>
+
+            <!-- Groupe : membres + chat -->
+            <section class="fl-carte fl-groupe-carte" aria-labelledby="fl-titre-groupe">
+              <div class="fl-groupe-entete">
+                <span class="fl-groupe-icone" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" focusable="false"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.9 0-7 2.1-7 4.7V19h14v-1.3C16 15.1 12.9 13 9 13Zm8-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm.5 2.2c2.7.4 4.5 2 4.5 4.1V19h-4v-1.3c0-1.3-.5-2.5-1.4-3.5.3 0 .6 0 .9 0Z"/></svg>
+                </span>
+                <div class="fl-groupe-titres">
+                  <h4 class="fl-groupe-titre" id="fl-titre-groupe">Ton groupe</h4>
+                  <p class="fl-groupe-sous"><span id="groupe-nb">0</span>/4 membres</p>
+                </div>
+                <button id="btn-inviter-ami" class="fl-btn-inviter" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 1a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.8 0-5 1.5-5 3.4V20h8v-1.6c0-.9.3-1.8.9-2.5C10.2 15.3 8.8 15 7 15Zm8-1c-3.3 0-6 1.7-6 3.9V20h12v-2.1c0-2.2-2.7-3.9-6-3.9Zm3.5-9.5V7H21v2h-2.5v2.5h-2V9H14V7h2.5V4.5h2Z"/></svg>
+                  Inviter un ami
+                </button>
+              </div>
+              <ul id="liste-membres" class="fl-membres" aria-label="Membres du groupe"></ul>
+              <button id="btn-ouvrir-chat" class="fl-chat-entree" type="button">
+                <span class="fl-chat-icone" aria-hidden="true">💬</span>
+                <span class="fl-chat-titre">Chat du groupe</span>
+                <span id="chat-apercu" class="fl-chat-apercu">Lance la discussion ! 🔥</span>
+                <span class="fl-chat-fleche" aria-hidden="true">›</span>
+              </button>
+              <button id="btn-quitter-groupe" class="fl-btn-quitter" type="button">Quitter le groupe</button>
+            </section>
           </div>
-
-          <p id="flamme-message" class="flamme-message">Chargement de la flamme...</p>
-
-          <button id="btn-flammer" class="btn btn-principal" type="button">Flammer 🔥</button>
-          <p id="msg-flammer" class="message" role="status" aria-live="polite"></p>
-        </div>
-
-        <!-- Accès au chat de groupe (plein écran) -->
-        <button id="btn-ouvrir-chat" class="chat-entree" type="button">
-          <span class="chat-entree-icone" aria-hidden="true">💬</span>
-          <span class="chat-entree-textes">
-            <span class="chat-entree-titre">Chat du groupe</span>
-            <span id="chat-apercu" class="chat-entree-apercu">Lance la discussion ! 🔥</span>
-          </span>
-          <span class="chat-entree-fleche" aria-hidden="true">›</span>
-        </button>
-
-        <p class="membres-titre">Membres (<span id="groupe-nb">0</span>/4)</p>
-        <ul id="liste-membres" class="membres"></ul>
-      </div>
         </section>
 
         <!-- Onglet Profil (thème sombre fidèle à la maquette) -->
@@ -479,6 +514,36 @@
     </div>
   </div>
 
+  <!-- Flamme : inviter un ami (code d'invitation) -->
+  <div id="fl-invite-dialogue" class="fl-dialogue-fond cache">
+    <div class="fl-dialogue" role="dialog" aria-modal="true" aria-labelledby="fl-invite-titre">
+      <button id="btn-fermer-invite-x" class="fl-dialogue-x" type="button" aria-label="Fermer">✕</button>
+      <span class="fl-dialogue-icone" aria-hidden="true">👥</span>
+      <h3 id="fl-invite-titre" class="fl-dialogue-titre">Inviter un ami</h3>
+      <p class="fl-dialogue-aide">Partage ce code à un pote pour qu'il rejoigne ton groupe de 4.</p>
+      <div class="fl-code-boite">
+        <span class="fl-code-label">Code d'invitation</span>
+        <strong id="groupe-code-affiche" class="fl-code"></strong>
+        <button id="btn-copier-code" class="fl-btn-copier" type="button" aria-label="Copier le code d'invitation" title="Copier le code d'invitation">Copier</button>
+      </div>
+      <p id="msg-copier" class="message fl-dialogue-message" role="status" aria-live="polite"></p>
+      <button id="btn-fermer-invite" class="fl-dialogue-btn" type="button">Fermer</button>
+    </div>
+  </div>
+
+  <!-- Flamme : confirmation (retirer un membre / quitter le groupe) -->
+  <div id="fl-confirm-dialogue" class="fl-dialogue-fond cache">
+    <div class="fl-dialogue" role="dialog" aria-modal="true" aria-labelledby="fl-confirm-titre">
+      <h3 id="fl-confirm-titre" class="fl-dialogue-titre">Confirmer</h3>
+      <p id="fl-confirm-texte" class="fl-dialogue-aide"></p>
+      <p id="fl-confirm-message" class="message fl-dialogue-message" role="alert" aria-live="assertive"></p>
+      <div class="fl-dialogue-actions">
+        <button id="btn-confirm-annuler" class="fl-dialogue-btn fl-dialogue-btn-annuler" type="button">Annuler</button>
+        <button id="btn-confirm-valider" class="fl-dialogue-btn fl-dialogue-btn-danger" type="button">Retirer</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Chat du groupe : conversation plein écran (thème sombre aux couleurs de Flamme) -->
   <div id="ecran-chat" class="chat-plein cache" role="dialog" aria-modal="true" aria-labelledby="chat-nom-groupe">
     <div class="chat-panneau">
@@ -550,6 +615,21 @@
       <h2 id="overlay-nom" class="overlay-nom">Bébé dragon</h2>
       <p id="overlay-detail" class="overlay-detail"></p>
       <button id="btn-fermer-overlay" class="btn btn-overlay" type="button">Trop bien ! 🔥</button>
+    </div>
+  </div>
+
+  <!-- Application installable (PWA) : demande d'installation à l'entrée -->
+  <div id="install-dialogue" class="install-fond cache">
+    <div class="install-carte" role="dialog" aria-modal="true" aria-labelledby="install-titre" aria-describedby="install-texte">
+      <button id="btn-fermer-install-x" class="install-x" type="button" aria-label="Fermer">✕</button>
+      <img class="install-icone" src="assets/icones/icone-192.png" alt="" width="86" height="86">
+      <h3 id="install-titre" class="install-titre">Installer Flamme</h3>
+      <p id="install-texte" class="install-texte">Installe Flamme sur ton appareil pour l'ouvrir comme une vraie app, en un geste.</p>
+      <p id="install-aide-ios" class="install-aide cache">Sur iPhone : touche <strong>Partager</strong> en bas de l'écran, puis <strong>« Sur l'écran d'accueil »</strong>.</p>
+      <div class="install-actions">
+        <button id="btn-install-plus-tard" class="install-btn install-btn-plus-tard" type="button">Plus tard</button>
+        <button id="btn-installer-app" class="install-btn install-btn-ok" type="button">Installer</button>
+      </div>
     </div>
   </div>
 

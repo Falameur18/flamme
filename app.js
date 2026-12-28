@@ -95,6 +95,7 @@
       document.body.classList.remove("amis-ouvert");
       document.body.classList.remove("stories-ouvert");
       document.body.classList.remove("messages-ouvert");
+      document.body.classList.remove("flamme-ouverte");
     }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
@@ -102,14 +103,22 @@
     window.scrollTo(0, 0);
   }
 
+  // Classe de base d'un message (ex. "fl-toast", "fl-dialogue-message") :
+  // on la garde pour que le thème sombre continue de s'appliquer aux pastilles.
+  function classesBaseMessage(element) {
+    return Array.from(element.classList).filter((classe) =>
+      classe !== "message" && classe !== "erreur" && classe !== "succes"
+    );
+  }
+
   function afficherMessage(element, texte, type) {
     element.textContent = texte;
-    element.className = "message" + (type ? " " + type : "");
+    element.className = ["message"].concat(classesBaseMessage(element), type ? [type] : []).join(" ");
   }
 
   function viderMessage(element) {
     element.textContent = "";
-    element.className = "message";
+    element.className = ["message"].concat(classesBaseMessage(element)).join(" ");
   }
 
   // Affiche une confirmation qui s'efface toute seule au bout de quelques secondes.
@@ -224,6 +233,7 @@
     document.body.classList.toggle("amis-ouvert", nom === "amis");
     document.body.classList.toggle("stories-ouvert", nom === "stories");
     document.body.classList.toggle("messages-ouvert", nom === "messages");
+    document.body.classList.toggle("flamme-ouverte", nom === "flamme");
     // Si la visionneuse de story était restée ouverte, on la referme.
     if (nom !== "stories" && storyOuverte) {
       fermerStoryPleinEcran(false);
@@ -415,6 +425,10 @@
     if (texte.indexOf("GROUPE_PLEIN") !== -1) return "Ce groupe est complet (4 membres max).";
     if (texte.indexOf("CODE_INVALIDE") !== -1) return "Ce code ne correspond à aucun groupe.";
     if (texte.indexOf("NOM_INVALIDE") !== -1) return "Le nom du groupe doit faire 1 à 30 caractères.";
+    if (texte.indexOf("PAS_DE_GROUPE") !== -1) return "Tu n'es plus dans un groupe.";
+    if (texte.indexOf("PAS_CREATEUR") !== -1) return "Seul le créateur du groupe peut retirer un membre.";
+    if (texte.indexOf("MEMBRE_INTROUVABLE") !== -1) return "Ce membre n'est plus dans le groupe.";
+    if (texte.indexOf("SOI_MEME") !== -1) return "Pour partir, utilise « Quitter le groupe ».";
     if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
     return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
   }
@@ -443,10 +457,12 @@
           id: groupe.id,
           nom: groupe.nom,
           code: groupe.code,
+          createurId: groupe.createur_id || null,
           conversationId: groupe.conversation_id || null,
           membres: (groupe.membres || []).map((membre) => ({
             id: membre.id,
-            pseudo: membre.pseudo || "?"
+            pseudo: membre.pseudo || "?",
+            avatarUrl: membre.avatar_url || ""
           }))
         };
       }
@@ -477,7 +493,6 @@
     const blocAvec = $("bloc-groupe");
 
     if (!groupeActuel) {
-      document.body.classList.remove("dans-groupe");
       if (chatActif && chatActif.type === "groupe") {
         fermerChatPlein(false);
       }
@@ -486,8 +501,6 @@
       return;
     }
 
-    // La page du groupe tient sur un seul écran (aucun défilement).
-    document.body.classList.add("dans-groupe");
     blocSans.classList.add("cache");
     blocAvec.classList.remove("cache");
 
@@ -501,13 +514,18 @@
     majEnteteChat();
   }
 
-  // Affiche les 4 places : membres présents (avec leur statut du jour) puis places libres.
+  // Affiche les 4 places : membres présents (avatar, pseudo, statut du jour) puis places libres.
+  const COULEURS_AVATAR_MEMBRE = ["#7c3aed", "#3b82f6", "#ec4899", "#f97316"];
+
   function afficherMembres() {
     // La déconnexion a pu arriver pendant un chargement : plus de groupe à afficher.
     if (!groupeActuel) {
       return;
     }
     const liste = $("liste-membres");
+    if (!liste) {
+      return;
+    }
     liste.innerHTML = "";
 
     // Statuts "a flambé aujourd'hui" fournis par le serveur, associés par pseudo.
@@ -517,40 +535,208 @@
         statuts[membre.pseudo] = membre.a_flamme === true;
       });
     }
+    const estCreateur = !!(utilisateurCourant && groupeActuel.createurId === utilisateurCourant.id);
 
     for (let i = 0; i < MAX_MEMBRES; i++) {
       const element = document.createElement("li");
       const membre = groupeActuel.membres[i];
 
       if (membre) {
-        element.className = "membre";
-        const estMoi = utilisateurCourant && membre.id === utilisateurCourant.id;
-        if (estMoi) {
-          element.classList.add("moi");
+        const estMoi = !!(utilisateurCourant && membre.id === utilisateurCourant.id);
+        element.className = "fl-membre" + (estMoi ? " moi" : "");
+
+        const enveloppe = document.createElement("span");
+        enveloppe.className = "fl-membre-avatar-enveloppe";
+
+        if (membre.avatarUrl) {
+          const photo = document.createElement("img");
+          photo.className = "fl-membre-avatar fl-membre-photo";
+          photo.src = membre.avatarUrl;
+          photo.alt = "";
+          photo.loading = "lazy";
+          enveloppe.appendChild(photo);
+        } else {
+          const initiale = document.createElement("span");
+          initiale.className = "fl-membre-avatar";
+          initiale.style.background = COULEURS_AVATAR_MEMBRE[i % COULEURS_AVATAR_MEMBRE.length];
+          initiale.textContent = (membre.pseudo || "?").trim().charAt(0).toUpperCase() || "?";
+          initiale.setAttribute("aria-hidden", "true");
+          enveloppe.appendChild(initiale);
         }
+
+        // Le créateur peut retirer les autres membres (jamais lui-même ici).
+        if (estCreateur && !estMoi) {
+          const retirer = document.createElement("button");
+          retirer.type = "button";
+          retirer.className = "fl-membre-retirer";
+          retirer.dataset.retirerId = membre.id;
+          retirer.dataset.retirerPseudo = membre.pseudo;
+          retirer.setAttribute("aria-label", "Retirer @" + membre.pseudo + " du groupe");
+          retirer.title = "Retirer du groupe";
+          retirer.textContent = "×";
+          enveloppe.appendChild(retirer);
+        }
+        element.appendChild(enveloppe);
 
         const pseudo = document.createElement("span");
-        pseudo.className = "membre-pseudo";
-        pseudo.textContent = membre.pseudo + (estMoi ? " (toi)" : "");
+        pseudo.className = "fl-membre-pseudo";
+        pseudo.textContent = membre.pseudo;
+        pseudo.title = membre.pseudo;
         element.appendChild(pseudo);
 
-        // Le statut n'apparaît que lorsque l'état de la flamme est chargé.
-        if (etatFlamme) {
-          const aFlamme = statuts[membre.pseudo] === true;
-          const badge = document.createElement("span");
-          badge.className = "membre-statut" + (aFlamme ? " fait" : "");
-          badge.textContent = aFlamme ? "✅" : "⏳";
-          badge.title = aFlamme ? "A flambé aujourd'hui" : "N'a pas encore flambé";
-          badge.setAttribute("aria-label", badge.title);
-          element.appendChild(badge);
-        }
+        const statut = document.createElement("span");
+        const aFlamme = etatFlamme ? statuts[membre.pseudo] === true : false;
+        statut.className = "fl-membre-statut" + (aFlamme ? " fait" : "");
+        statut.innerHTML = '<span class="fl-point" aria-hidden="true"></span>';
+        statut.appendChild(document.createTextNode(aFlamme ? "A flambé" : "En attente"));
+        element.appendChild(statut);
       } else {
-        element.className = "membre place-libre";
-        element.textContent = "Place libre";
+        element.className = "fl-membre fl-membre-libre";
+        const enveloppe = document.createElement("span");
+        enveloppe.className = "fl-membre-avatar-enveloppe";
+        const vide = document.createElement("span");
+        vide.className = "fl-membre-avatar fl-membre-vide";
+        vide.textContent = "＋";
+        vide.setAttribute("aria-hidden", "true");
+        enveloppe.appendChild(vide);
+        element.appendChild(enveloppe);
+
+        const pseudo = document.createElement("span");
+        pseudo.className = "fl-membre-pseudo";
+        pseudo.textContent = "Place libre";
+        element.appendChild(pseudo);
+
+        const statut = document.createElement("span");
+        statut.className = "fl-membre-statut";
+        statut.textContent = "Inviter";
+        element.appendChild(statut);
       }
 
       liste.appendChild(element);
     }
+  }
+
+  // --- Inviter un ami : ouvre le dialogue avec le code du groupe ---
+  function ouvrirInviteFlamme() {
+    if (!groupeActuel) return;
+    viderMessage($("msg-copier"));
+    $("fl-invite-dialogue").classList.remove("cache");
+    $("btn-fermer-invite").focus({ preventScroll: true });
+  }
+
+  function fermerInviteFlamme() {
+    $("fl-invite-dialogue").classList.add("cache");
+  }
+
+  $("btn-inviter-ami").addEventListener("click", ouvrirInviteFlamme);
+  $("btn-fermer-invite").addEventListener("click", fermerInviteFlamme);
+  $("btn-fermer-invite-x").addEventListener("click", fermerInviteFlamme);
+  $("fl-invite-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("fl-invite-dialogue")) fermerInviteFlamme();
+  });
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && !$("fl-invite-dialogue").classList.contains("cache")) {
+      fermerInviteFlamme();
+    }
+  });
+
+  // --- Retirer un membre (créateur) / quitter le groupe (tout le monde) ---
+  let actionGroupeEnAttente = null;
+
+  function fermerConfirmFlamme() {
+    actionGroupeEnAttente = null;
+    $("fl-confirm-dialogue").classList.add("cache");
+    viderMessage($("fl-confirm-message"));
+  }
+
+  function ouvrirConfirmFlamme(action) {
+    actionGroupeEnAttente = action;
+    viderMessage($("fl-confirm-message"));
+    if (action.type === "retirer") {
+      $("fl-confirm-titre").textContent = "Retirer ce membre ?";
+      $("fl-confirm-texte").textContent = "@" + action.pseudo + " sera retiré du groupe et ne verra plus le chat du groupe.";
+      $("btn-confirm-valider").textContent = "Retirer";
+    } else {
+      $("fl-confirm-titre").textContent = "Quitter le groupe ?";
+      const estCreateur = !!(utilisateurCourant && groupeActuel && groupeActuel.createurId === utilisateurCourant.id);
+      const autres = groupeActuel ? groupeActuel.membres.filter((m) => !utilisateurCourant || m.id !== utilisateurCourant.id).length : 0;
+      if (estCreateur && autres > 0) {
+        $("fl-confirm-texte").textContent = "Tu es le créateur : le groupe continuera avec les autres membres, qui deviendront à leur tour créateur.";
+      } else if (autres === 0) {
+        $("fl-confirm-texte").textContent = "Tu es le dernier membre : le groupe, ses flammes et son chat seront supprimés.";
+      } else {
+        $("fl-confirm-texte").textContent = "Tu ne feras plus partie du groupe et tu ne verras plus son chat.";
+      }
+      $("btn-confirm-valider").textContent = "Quitter";
+    }
+    $("fl-confirm-dialogue").classList.remove("cache");
+    $("btn-confirm-annuler").focus({ preventScroll: true });
+  }
+
+  $("liste-membres").addEventListener("click", (evenement) => {
+    const bouton = evenement.target.closest(".fl-membre-retirer");
+    if (bouton) {
+      ouvrirConfirmFlamme({
+        type: "retirer",
+        membreId: bouton.dataset.retirerId,
+        pseudo: bouton.dataset.retirerPseudo || "?"
+      });
+      return;
+    }
+    if (evenement.target.closest(".fl-membre-libre")) {
+      ouvrirInviteFlamme();
+    }
+  });
+
+  $("btn-quitter-groupe").addEventListener("click", () => {
+    if (!groupeActuel) return;
+    ouvrirConfirmFlamme({ type: "quitter" });
+  });
+
+  $("btn-confirm-annuler").addEventListener("click", fermerConfirmFlamme);
+  $("fl-confirm-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("fl-confirm-dialogue")) fermerConfirmFlamme();
+  });
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && !$("fl-confirm-dialogue").classList.contains("cache")) {
+      fermerConfirmFlamme();
+    }
+  });
+
+  $("btn-confirm-valider").addEventListener("click", async () => {
+    if (!actionGroupeEnAttente) return;
+    const action = actionGroupeEnAttente;
+    const bouton = $("btn-confirm-valider");
+    bouton.disabled = true;
+    viderMessage($("fl-confirm-message"));
+    try {
+      let erreur = null;
+      if (action.type === "retirer") {
+        const reponse = await supabase.rpc("retirer_membre_groupe", { p_membre_id: action.membreId });
+        erreur = reponse.error;
+      } else {
+        const reponse = await supabase.rpc("quitter_groupe");
+        erreur = reponse.error;
+      }
+      if (erreur) {
+        afficherMessage($("fl-confirm-message"), messageErreurGroupe(erreur), "erreur");
+        return;
+      }
+      fermerConfirmFlamme();
+      await chargerGroupe();
+    } catch (erreur) {
+      afficherMessage($("fl-confirm-message"), "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      bouton.disabled = false;
+    }
+  });
+
+  // --- En-tête Flamme : raccourcis vers Amis et Réglages (Profil) ---
+  if ($("btn-flamme-amis")) {
+    $("btn-flamme-amis").addEventListener("click", () => choisirOnglet("amis"));
+  }
+  if ($("btn-flamme-reglages")) {
+    $("btn-flamme-reglages").addEventListener("click", () => choisirOnglet("profil"));
   }
 
   // --- Créer un groupe ---
@@ -725,12 +911,21 @@
     $("bloc-flamme-jour").classList.toggle("validee", !!(etatFlamme && etatFlamme.validee));
 
     const bouton = $("btn-flammer");
+    const texteBouton = $("btn-flammer-texte");
     if (etatFlamme && etatFlamme.jai_flamme) {
       bouton.disabled = true;
-      bouton.textContent = "Déjà flammé aujourd'hui ✅";
+      if (texteBouton) {
+        texteBouton.textContent = "Participation enregistrée";
+      } else {
+        bouton.textContent = "Déjà flammé aujourd'hui ✅";
+      }
     } else {
       bouton.disabled = !etatFlamme;
-      bouton.textContent = "Flammer 🔥";
+      if (texteBouton) {
+        texteBouton.textContent = "Participer à la flamme";
+      } else {
+        bouton.textContent = "Participer à la flamme";
+      }
     }
     majEnteteChat();
   }
@@ -743,10 +938,15 @@
 
     const message = $("msg-flammer");
     const bouton = $("btn-flammer");
+    const texteBouton = $("btn-flammer-texte");
     viderMessage(message);
 
     bouton.disabled = true;
-    bouton.textContent = "Flamme...";
+    if (texteBouton) {
+      texteBouton.textContent = "Flamme...";
+    } else {
+      bouton.textContent = "Flamme...";
+    }
 
     try {
       const { data, error } = await supabase.rpc("flammer");
@@ -833,8 +1033,15 @@
     }
     image.classList.add("stade-" + m.stade);
 
+    if ($("flamme-niveau")) {
+      const jours = Math.max(0, Number(m.jours_valides) || 0);
+      $("flamme-niveau").textContent = jours < 10 ? "0" + jours : String(jours);
+    }
     $("mascotte-nom").textContent = m.nom;
     $("mascotte-detail").textContent = detailMascotte(m);
+    if ($("flamme-serie")) {
+      $("flamme-serie").textContent = m.jours_valides > 0 ? "🔥 Série en cours" : "🔥 Lance ta série";
+    }
 
     const final = m.stade === 5;
     $("bloc-mascotte").classList.toggle("final", final);
@@ -1413,6 +1620,16 @@
       return "";
     }
     return deuxChiffres(date.getHours()) + ":" + deuxChiffres(date.getMinutes());
+  }
+
+  // Temps écoulé pour les stories : "à l'instant", "il y a 12 min", "il y a 3 h".
+  function formaterTempsEcouleStory(iso) {
+    const temps = new Date(iso).getTime();
+    if (isNaN(temps)) return "";
+    const minutes = Math.max(0, Math.floor((Date.now() - temps) / 60000));
+    if (minutes < 1) return "à l'instant";
+    if (minutes < 60) return "il y a " + minutes + " min";
+    return "il y a " + Math.floor(minutes / 60) + " h";
   }
 
   // Séparateur de jour : "Aujourd'hui", "Hier" ou "22/12/2026".
@@ -3801,6 +4018,41 @@
     }
   }
 
+  // --- Anneau de story autour de l'avatar : un segment par story ---
+  const COULEURS_ANNEAU_STORY = ["#ff7a1a", "#ffc53d", "#ff5ea8", "#8b5cff"];
+  const COULEUR_ANNEAU_STORY_VUE = "#5a4a8c";
+
+  // segments : nombre de stories (toutes non vues) ou tableau de booléens (true = déjà vue).
+  function appliquerAnneauStories(avatar, segments) {
+    if (!avatar) return;
+    const liste = Array.isArray(segments) ? segments : null;
+    const nombre = liste ? liste.length : Math.max(0, Number(segments) || 0);
+    if (nombre <= 0) {
+      avatar.style.background = "";
+      return;
+    }
+    if (nombre === 1) {
+      const vue = liste ? !!liste[0] : false;
+      avatar.style.background = vue
+        ? COULEUR_ANNEAU_STORY_VUE
+        : "conic-gradient(from 200deg, #ff7a1a, #ffc53d, #ff5ea8, #8b5cff, #ff7a1a)";
+      return;
+    }
+    const trou = Math.min(8, 200 / nombre); // écart entre deux segments (en degrés)
+    const angle = (360 - trou * nombre) / nombre;
+    const arrets = [];
+    let curseur = 0;
+    for (let i = 0; i < nombre; i++) {
+      const vue = liste ? !!liste[i] : false;
+      const couleur = vue ? COULEUR_ANNEAU_STORY_VUE : COULEURS_ANNEAU_STORY[i % COULEURS_ANNEAU_STORY.length];
+      arrets.push(couleur + " " + curseur.toFixed(2) + "deg " + (curseur + angle).toFixed(2) + "deg");
+      curseur += angle;
+      arrets.push("transparent " + curseur.toFixed(2) + "deg " + (curseur + trou).toFixed(2) + "deg");
+      curseur += trou;
+    }
+    avatar.style.background = "conic-gradient(from 0deg, " + arrets.join(", ") + ")";
+  }
+
   // --- Affichage : Mon statut ---
   function afficherMonStatutStory() {
     const conteneur = $("stories-mon-statut");
@@ -3822,6 +4074,7 @@
     titre.textContent = "Mon statut";
     infos.appendChild(titre);
 
+    let actionsCarte = null;
     if (!maStory) {
       // Aucune story en cours : la carte invite à en créer une.
       carte.classList.add("stories-ligne-ajouter");
@@ -3841,43 +4094,29 @@
       sous.textContent = "Ajouter à mon statut";
       infos.appendChild(sous);
     } else {
-      // Story publiée : aperçu, nombre de vues et bouton Supprimer.
-      carte.classList.add("stories-ligne-avec-apercu");
+      // Story publiée : anneau divisé par le nombre de stories, vues et bouton Supprimer.
+      const nbStories = Math.max(mesStoriesListe.length, 1);
+      appliquerAnneauStories(avatar, nbStories);
       carte.dataset.actionStory = "ouvrir-mon-statut";
       carte.setAttribute("role", "button");
       carte.tabIndex = 0;
-      carte.setAttribute("aria-label", "Mon statut : voir ma story");
+      carte.setAttribute(
+        "aria-label",
+        "Mon statut : voir " + (nbStories > 1 ? "mes " + nbStories + " stories" : "ma story")
+      );
 
-      const apercu = document.createElement("div");
-      apercu.className = "stories-ligne-apercu";
-      if (maStory.contenu) {
-        const texte = document.createElement("div");
-        texte.className = "stories-ligne-texte";
-        texte.textContent = maStory.contenu;
-        apercu.appendChild(texte);
-      }
-      if (maStory.media_url) {
-        const image = document.createElement("img");
-        image.className = "stories-ligne-image";
-        image.src = maStory.media_url;
-        image.alt = "Photo de ma story";
-        image.loading = "lazy";
-        image.decoding = "async";
-        apercu.appendChild(image);
-      }
-      if (apercu.childNodes.length > 0) {
-        infos.appendChild(apercu);
-      }
-
-      const pied = document.createElement("div");
-      pied.className = "stories-ligne-pied";
-
+      const sous = document.createElement("div");
+      sous.className = "stories-ligne-sous";
       const nbVues = Number(maStory.nb_vues) || 0;
       const vues = document.createElement("span");
       vues.className = "stories-ligne-vues";
       vues.textContent = nbVues + " vue" + (nbVues > 1 ? "s" : "");
-      pied.appendChild(vues);
+      sous.appendChild(vues);
+      sous.appendChild(document.createTextNode(" · " + formaterTempsEcouleStory(maStory.created_at)));
+      infos.appendChild(sous);
 
+      const actions = document.createElement("div");
+      actions.className = "stories-ligne-actions";
       const supprimer = document.createElement("button");
       supprimer.type = "button";
       supprimer.className = "stories-ligne-btn-supprimer";
@@ -3892,13 +4131,13 @@
         supprimer.textContent = "Supprimer";
         supprimer.setAttribute("aria-label", "Supprimer ma story");
       }
-      pied.appendChild(supprimer);
-
-      infos.appendChild(pied);
+      actions.appendChild(supprimer);
+      actionsCarte = actions;
     }
 
     carte.appendChild(avatar);
     carte.appendChild(infos);
+    if (actionsCarte) carte.appendChild(actionsCarte);
     conteneur.appendChild(carte);
   }
 
@@ -3955,10 +4194,14 @@
     ligne.dataset.storyAuteurId = auteurId;
     ligne.setAttribute("role", "button");
     ligne.tabIndex = 0;
-    ligne.setAttribute("aria-label", "Voir la story de @" + pseudo);
+    ligne.setAttribute(
+      "aria-label",
+      "Voir " + (groupe.length > 1 ? "les " + groupe.length + " stories" : "la story") + " de @" + pseudo
+    );
 
     const avatarWrap = document.createElement("span");
     avatarWrap.className = "stories-avatar stories-avatar-ami" + (dejaVue ? " stories-avatar-vue" : "");
+    appliquerAnneauStories(avatarWrap, groupe.map((story) => !!story.deja_vue_par_moi));
     avatarWrap.appendChild(creerAvatarAmis(pseudo, derniere.auteur_avatar_url));
 
     const infos = document.createElement("div");
@@ -3971,7 +4214,7 @@
 
     const sous = document.createElement("div");
     sous.className = "stories-ligne-sous";
-    sous.textContent = dejaVue ? "Voir" : formaterHeureCourte(derniere.created_at);
+    sous.textContent = dejaVue ? "Voir" : formaterTempsEcouleStory(derniere.created_at);
     infos.appendChild(sous);
 
     const actions = document.createElement("div");
@@ -4582,7 +4825,8 @@
     appuiAnnuleClic = false;
     $("ecran-story").classList.add("cache");
     $("story-contenu").replaceChildren();
-    $("story-barre-progression").style.width = "0%";
+    $("story-contenu").classList.remove("story-contenu-avec-photo");
+    $("story-progression").replaceChildren();
     document.body.classList.remove("story-ouverte");
     if (etaitOuverte && focusAvantStory && document.contains(focusAvantStory) &&
         typeof focusAvantStory.focus === "function") {
@@ -4636,6 +4880,7 @@
 
     const contenu = $("story-contenu");
     contenu.replaceChildren();
+    contenu.classList.toggle("story-contenu-avec-photo", !!story.media_url);
     if (story.contenu) {
       const texte = document.createElement("div");
       texte.className = "story-contenu-texte";
@@ -4666,9 +4911,10 @@
       marquerStoryVuee(story);
     }
 
+    preparerProgressionStories();
     progressionDeja = 0;
     storyEnPause = false;
-    $("story-barre-progression").style.width = "0%";
+    majBarreProgression(0);
     lancerProgression();
     // Un dialogue de réponse est ouvert par-dessus : la story reste en pause.
     if (reponseStory) mettreEnPause();
@@ -4692,7 +4938,30 @@
     promesse.then(() => marquagesStoriesEnCours.delete(promesse));
   }
 
-  // --- Barre de progression (6 s par story) ---
+  // --- Barre de progression segmentée (un segment par story, 6 s chacune) ---
+  function preparerProgressionStories() {
+    const zone = $("story-progression");
+    zone.replaceChildren();
+    storyListe.forEach(() => {
+      const segment = document.createElement("div");
+      segment.className = "story-segment";
+      const remplissage = document.createElement("div");
+      remplissage.className = "story-segment-remplissage";
+      segment.appendChild(remplissage);
+      zone.appendChild(segment);
+    });
+  }
+
+  function majBarreProgression(pourcentage) {
+    const barres = $("story-progression").querySelectorAll(".story-segment-remplissage");
+    barres.forEach((barre, i) => {
+      let largeur = 0;
+      if (i < storyIndex) largeur = 100;
+      else if (i === storyIndex) largeur = Math.max(0, Math.min(100, pourcentage));
+      barre.style.width = largeur.toFixed(2) + "%";
+    });
+  }
+
   function lancerProgression() {
     if (animationProgression) {
       cancelAnimationFrame(animationProgression);
@@ -4700,8 +4969,7 @@
     }
     storyEnPause = false;
     progressionDebut = performance.now();
-    $("story-barre-progression").style.width =
-      Math.min(100, (progressionDeja / DUREE_STORY) * 100).toFixed(2) + "%";
+    majBarreProgression(Math.min(100, (progressionDeja / DUREE_STORY) * 100));
     animationProgression = requestAnimationFrame(boucleProgression);
   }
 
@@ -4712,7 +4980,7 @@
     }
     const ecoule = progressionDeja + (maintenant - progressionDebut);
     const pourcentage = Math.min(100, (ecoule / DUREE_STORY) * 100);
-    $("story-barre-progression").style.width = pourcentage.toFixed(2) + "%";
+    majBarreProgression(pourcentage);
     if (ecoule >= DUREE_STORY) {
       animationProgression = null;
       storySuivante();
@@ -4924,6 +5192,160 @@
   });
 
   // =====================================================================
+  // INSTALLATION DE L'APPLICATION (PWA)
+  // =====================================================================
+  const CLE_INSTALL_REPORTE = "flamme_install_reportee";
+  const DELAI_INSTALL_REPORTE = 24 * 60 * 60 * 1000; // On redemande au bout de 24 h
+  const FENETRE_INVITE_INSTALL = 15000;              // Invite seulement à l'entrée dans l'app
+  let inviteInstall = null;          // Événement beforeinstallprompt gardé pour le bouton Installer
+  let dialogueInstallOuvert = false;
+  let focusAvantInstall = null;
+  const debutPage = Date.now();
+
+  function applicationInstallee() {
+    const modeStandalone = window.matchMedia
+      && window.matchMedia("(display-mode: standalone)").matches;
+    return !!modeStandalone || window.navigator.standalone === true;
+  }
+
+  function estTerminalApple() {
+    const agent = navigator.userAgent || "";
+    return /iphone|ipad|ipod/i.test(agent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function installationReportee() {
+    try {
+      const report = Number(window.localStorage.getItem(CLE_INSTALL_REPORTE) || 0);
+      return report > 0 && Date.now() - report < DELAI_INSTALL_REPORTE;
+    } catch (erreur) {
+      return false;
+    }
+  }
+
+  function reporterInstallation() {
+    try {
+      window.localStorage.setItem(CLE_INSTALL_REPORTE, String(Date.now()));
+    } catch (erreur) {
+      // Stockage indisponible : l'invite reviendra simplement à la prochaine visite.
+    }
+  }
+
+  function autreDialogueOuvert() {
+    return !!document.querySelector(
+      ".fl-dialogue-fond:not(.cache), #story-reponse-dialogue:not(.cache), "
+      + "#story-visionneuse:not(.cache), #ecran-chat:not(.cache)"
+    );
+  }
+
+  function ouvrirDialogueInstall() {
+    const dialogue = $("install-dialogue");
+    if (!dialogue || dialogueInstallOuvert) return;
+    const boutonInstaller = $("btn-installer-app");
+    const aideIOS = $("install-aide-ios");
+    const boutonPlusTard = $("btn-install-plus-tard");
+    if (inviteInstall) {
+      boutonInstaller.classList.remove("cache");
+      aideIOS.classList.add("cache");
+      boutonPlusTard.textContent = "Plus tard";
+    } else if (estTerminalApple()) {
+      boutonInstaller.classList.add("cache");
+      aideIOS.classList.remove("cache");
+      boutonPlusTard.textContent = "Compris";
+    } else {
+      return;
+    }
+    focusAvantInstall = document.activeElement;
+    dialogueInstallOuvert = true;
+    dialogue.classList.remove("cache");
+    document.body.classList.add("install-ouverte");
+    (inviteInstall ? boutonInstaller : boutonPlusTard).focus({ preventScroll: true });
+  }
+
+  function fermerDialogueInstall(reportee) {
+    const dialogue = $("install-dialogue");
+    if (!dialogue || !dialogueInstallOuvert) return;
+    dialogue.classList.add("cache");
+    document.body.classList.remove("install-ouverte");
+    dialogueInstallOuvert = false;
+    if (reportee) reporterInstallation();
+    if (focusAvantInstall && typeof focusAvantInstall.focus === "function") {
+      focusAvantInstall.focus({ preventScroll: true });
+    }
+    focusAvantInstall = null;
+  }
+
+  function proposerInstallation() {
+    if (applicationInstallee() || dialogueInstallOuvert || installationReportee()) return;
+    if (!inviteInstall && !estTerminalApple()) return;
+    if (document.body.classList.contains("chargement") || autreDialogueOuvert()) return;
+    ouvrirDialogueInstall();
+  }
+
+  function proposerInstallationAuDemarrage() {
+    if (applicationInstallee() || installationReportee()) return;
+    if (inviteInstall || estTerminalApple()) {
+      window.setTimeout(proposerInstallation, 700);
+    }
+  }
+
+  // Chrome / Edge / Android : le navigateur prévient quand l'app peut être installée.
+  window.addEventListener("beforeinstallprompt", (evenement) => {
+    evenement.preventDefault();
+    inviteInstall = evenement;
+    const dansLaFenetre = Date.now() - debutPage < FENETRE_INVITE_INSTALL;
+    if (dansLaFenetre && !document.body.classList.contains("chargement")) {
+      window.setTimeout(proposerInstallation, 350);
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    inviteInstall = null;
+    try {
+      window.localStorage.removeItem(CLE_INSTALL_REPORTE);
+    } catch (erreur) {
+      // Rien à nettoyer si le stockage est indisponible.
+    }
+    fermerDialogueInstall(false);
+  });
+
+  $("btn-installer-app").addEventListener("click", () => {
+    const evenement = inviteInstall;
+    if (!evenement) {
+      fermerDialogueInstall(true);
+      return;
+    }
+    inviteInstall = null;
+    const bouton = $("btn-installer-app");
+    bouton.disabled = true;
+    const terminer = (choix) => {
+      bouton.disabled = false;
+      fermerDialogueInstall(!(choix && choix.outcome === "accepted"));
+    };
+    try {
+      evenement.prompt();
+      Promise.resolve(evenement.userChoice).then(terminer).catch(() => terminer(null));
+    } catch (erreur) {
+      terminer(null);
+    }
+  });
+  $("btn-install-plus-tard").addEventListener("click", () => fermerDialogueInstall(true));
+  $("btn-fermer-install-x").addEventListener("click", () => fermerDialogueInstall(true));
+  $("install-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("install-dialogue")) fermerDialogueInstall(true);
+  });
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && dialogueInstallOuvert) {
+      fermerDialogueInstall(true);
+    }
+  });
+
+  // Le service worker rend l'app installable et garde une copie de secours hors ligne.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -4984,6 +5406,7 @@
     })
     .finally(() => {
       document.body.classList.remove("chargement");
+      proposerInstallationAuDemarrage();
     });
 
   // À chaque changement (connexion, déconnexion, rafraîchissement de session).
