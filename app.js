@@ -1622,6 +1622,16 @@
     return deuxChiffres(date.getHours()) + ":" + deuxChiffres(date.getMinutes());
   }
 
+  // Temps écoulé pour les stories : "à l'instant", "il y a 12 min", "il y a 3 h".
+  function formaterTempsEcouleStory(iso) {
+    const temps = new Date(iso).getTime();
+    if (isNaN(temps)) return "";
+    const minutes = Math.max(0, Math.floor((Date.now() - temps) / 60000));
+    if (minutes < 1) return "à l'instant";
+    if (minutes < 60) return "il y a " + minutes + " min";
+    return "il y a " + Math.floor(minutes / 60) + " h";
+  }
+
   // Séparateur de jour : "Aujourd'hui", "Hier" ou "22/12/2026".
   function etiquetteJour(iso) {
     const date = new Date(iso);
@@ -4008,6 +4018,41 @@
     }
   }
 
+  // --- Anneau de story autour de l'avatar : un segment par story ---
+  const COULEURS_ANNEAU_STORY = ["#ff7a1a", "#ffc53d", "#ff5ea8", "#8b5cff"];
+  const COULEUR_ANNEAU_STORY_VUE = "#5a4a8c";
+
+  // segments : nombre de stories (toutes non vues) ou tableau de booléens (true = déjà vue).
+  function appliquerAnneauStories(avatar, segments) {
+    if (!avatar) return;
+    const liste = Array.isArray(segments) ? segments : null;
+    const nombre = liste ? liste.length : Math.max(0, Number(segments) || 0);
+    if (nombre <= 0) {
+      avatar.style.background = "";
+      return;
+    }
+    if (nombre === 1) {
+      const vue = liste ? !!liste[0] : false;
+      avatar.style.background = vue
+        ? COULEUR_ANNEAU_STORY_VUE
+        : "conic-gradient(from 200deg, #ff7a1a, #ffc53d, #ff5ea8, #8b5cff, #ff7a1a)";
+      return;
+    }
+    const trou = Math.min(8, 200 / nombre); // écart entre deux segments (en degrés)
+    const angle = (360 - trou * nombre) / nombre;
+    const arrets = [];
+    let curseur = 0;
+    for (let i = 0; i < nombre; i++) {
+      const vue = liste ? !!liste[i] : false;
+      const couleur = vue ? COULEUR_ANNEAU_STORY_VUE : COULEURS_ANNEAU_STORY[i % COULEURS_ANNEAU_STORY.length];
+      arrets.push(couleur + " " + curseur.toFixed(2) + "deg " + (curseur + angle).toFixed(2) + "deg");
+      curseur += angle;
+      arrets.push("transparent " + curseur.toFixed(2) + "deg " + (curseur + trou).toFixed(2) + "deg");
+      curseur += trou;
+    }
+    avatar.style.background = "conic-gradient(from 0deg, " + arrets.join(", ") + ")";
+  }
+
   // --- Affichage : Mon statut ---
   function afficherMonStatutStory() {
     const conteneur = $("stories-mon-statut");
@@ -4029,6 +4074,7 @@
     titre.textContent = "Mon statut";
     infos.appendChild(titre);
 
+    let actionsCarte = null;
     if (!maStory) {
       // Aucune story en cours : la carte invite à en créer une.
       carte.classList.add("stories-ligne-ajouter");
@@ -4048,43 +4094,29 @@
       sous.textContent = "Ajouter à mon statut";
       infos.appendChild(sous);
     } else {
-      // Story publiée : aperçu, nombre de vues et bouton Supprimer.
-      carte.classList.add("stories-ligne-avec-apercu");
+      // Story publiée : anneau divisé par le nombre de stories, vues et bouton Supprimer.
+      const nbStories = Math.max(mesStoriesListe.length, 1);
+      appliquerAnneauStories(avatar, nbStories);
       carte.dataset.actionStory = "ouvrir-mon-statut";
       carte.setAttribute("role", "button");
       carte.tabIndex = 0;
-      carte.setAttribute("aria-label", "Mon statut : voir ma story");
+      carte.setAttribute(
+        "aria-label",
+        "Mon statut : voir " + (nbStories > 1 ? "mes " + nbStories + " stories" : "ma story")
+      );
 
-      const apercu = document.createElement("div");
-      apercu.className = "stories-ligne-apercu";
-      if (maStory.contenu) {
-        const texte = document.createElement("div");
-        texte.className = "stories-ligne-texte";
-        texte.textContent = maStory.contenu;
-        apercu.appendChild(texte);
-      }
-      if (maStory.media_url) {
-        const image = document.createElement("img");
-        image.className = "stories-ligne-image";
-        image.src = maStory.media_url;
-        image.alt = "Photo de ma story";
-        image.loading = "lazy";
-        image.decoding = "async";
-        apercu.appendChild(image);
-      }
-      if (apercu.childNodes.length > 0) {
-        infos.appendChild(apercu);
-      }
-
-      const pied = document.createElement("div");
-      pied.className = "stories-ligne-pied";
-
+      const sous = document.createElement("div");
+      sous.className = "stories-ligne-sous";
       const nbVues = Number(maStory.nb_vues) || 0;
       const vues = document.createElement("span");
       vues.className = "stories-ligne-vues";
       vues.textContent = nbVues + " vue" + (nbVues > 1 ? "s" : "");
-      pied.appendChild(vues);
+      sous.appendChild(vues);
+      sous.appendChild(document.createTextNode(" · " + formaterTempsEcouleStory(maStory.created_at)));
+      infos.appendChild(sous);
 
+      const actions = document.createElement("div");
+      actions.className = "stories-ligne-actions";
       const supprimer = document.createElement("button");
       supprimer.type = "button";
       supprimer.className = "stories-ligne-btn-supprimer";
@@ -4099,13 +4131,13 @@
         supprimer.textContent = "Supprimer";
         supprimer.setAttribute("aria-label", "Supprimer ma story");
       }
-      pied.appendChild(supprimer);
-
-      infos.appendChild(pied);
+      actions.appendChild(supprimer);
+      actionsCarte = actions;
     }
 
     carte.appendChild(avatar);
     carte.appendChild(infos);
+    if (actionsCarte) carte.appendChild(actionsCarte);
     conteneur.appendChild(carte);
   }
 
@@ -4162,10 +4194,14 @@
     ligne.dataset.storyAuteurId = auteurId;
     ligne.setAttribute("role", "button");
     ligne.tabIndex = 0;
-    ligne.setAttribute("aria-label", "Voir la story de @" + pseudo);
+    ligne.setAttribute(
+      "aria-label",
+      "Voir " + (groupe.length > 1 ? "les " + groupe.length + " stories" : "la story") + " de @" + pseudo
+    );
 
     const avatarWrap = document.createElement("span");
     avatarWrap.className = "stories-avatar stories-avatar-ami" + (dejaVue ? " stories-avatar-vue" : "");
+    appliquerAnneauStories(avatarWrap, groupe.map((story) => !!story.deja_vue_par_moi));
     avatarWrap.appendChild(creerAvatarAmis(pseudo, derniere.auteur_avatar_url));
 
     const infos = document.createElement("div");
@@ -4178,7 +4214,7 @@
 
     const sous = document.createElement("div");
     sous.className = "stories-ligne-sous";
-    sous.textContent = dejaVue ? "Voir" : formaterHeureCourte(derniere.created_at);
+    sous.textContent = dejaVue ? "Voir" : formaterTempsEcouleStory(derniere.created_at);
     infos.appendChild(sous);
 
     const actions = document.createElement("div");
@@ -4789,7 +4825,8 @@
     appuiAnnuleClic = false;
     $("ecran-story").classList.add("cache");
     $("story-contenu").replaceChildren();
-    $("story-barre-progression").style.width = "0%";
+    $("story-contenu").classList.remove("story-contenu-avec-photo");
+    $("story-progression").replaceChildren();
     document.body.classList.remove("story-ouverte");
     if (etaitOuverte && focusAvantStory && document.contains(focusAvantStory) &&
         typeof focusAvantStory.focus === "function") {
@@ -4843,6 +4880,7 @@
 
     const contenu = $("story-contenu");
     contenu.replaceChildren();
+    contenu.classList.toggle("story-contenu-avec-photo", !!story.media_url);
     if (story.contenu) {
       const texte = document.createElement("div");
       texte.className = "story-contenu-texte";
@@ -4873,9 +4911,10 @@
       marquerStoryVuee(story);
     }
 
+    preparerProgressionStories();
     progressionDeja = 0;
     storyEnPause = false;
-    $("story-barre-progression").style.width = "0%";
+    majBarreProgression(0);
     lancerProgression();
     // Un dialogue de réponse est ouvert par-dessus : la story reste en pause.
     if (reponseStory) mettreEnPause();
@@ -4899,7 +4938,30 @@
     promesse.then(() => marquagesStoriesEnCours.delete(promesse));
   }
 
-  // --- Barre de progression (6 s par story) ---
+  // --- Barre de progression segmentée (un segment par story, 6 s chacune) ---
+  function preparerProgressionStories() {
+    const zone = $("story-progression");
+    zone.replaceChildren();
+    storyListe.forEach(() => {
+      const segment = document.createElement("div");
+      segment.className = "story-segment";
+      const remplissage = document.createElement("div");
+      remplissage.className = "story-segment-remplissage";
+      segment.appendChild(remplissage);
+      zone.appendChild(segment);
+    });
+  }
+
+  function majBarreProgression(pourcentage) {
+    const barres = $("story-progression").querySelectorAll(".story-segment-remplissage");
+    barres.forEach((barre, i) => {
+      let largeur = 0;
+      if (i < storyIndex) largeur = 100;
+      else if (i === storyIndex) largeur = Math.max(0, Math.min(100, pourcentage));
+      barre.style.width = largeur.toFixed(2) + "%";
+    });
+  }
+
   function lancerProgression() {
     if (animationProgression) {
       cancelAnimationFrame(animationProgression);
@@ -4907,8 +4969,7 @@
     }
     storyEnPause = false;
     progressionDebut = performance.now();
-    $("story-barre-progression").style.width =
-      Math.min(100, (progressionDeja / DUREE_STORY) * 100).toFixed(2) + "%";
+    majBarreProgression(Math.min(100, (progressionDeja / DUREE_STORY) * 100));
     animationProgression = requestAnimationFrame(boucleProgression);
   }
 
@@ -4919,7 +4980,7 @@
     }
     const ecoule = progressionDeja + (maintenant - progressionDebut);
     const pourcentage = Math.min(100, (ecoule / DUREE_STORY) * 100);
-    $("story-barre-progression").style.width = pourcentage.toFixed(2) + "%";
+    majBarreProgression(pourcentage);
     if (ecoule >= DUREE_STORY) {
       animationProgression = null;
       storySuivante();

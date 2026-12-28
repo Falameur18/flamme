@@ -36,7 +36,7 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
 | **Messages** | Liste des conversations : privées à deux + Groupe Flamme (avatar, nom, aperçu, heure, non-lus). Vues « Discussions » et « Groupes ». |
 | **Amis** | Demandes d'amis, suggestions, liste des amis. |
 | **Flamme** | Cœur gamifié : Mon dragon, Groupe Flamme (4 membres, 25 % chacun, jauge), chat du groupe, bouton **« Valider ma flamme »**, rappel s'il reste à valider. |
-| **Stories** | Mon statut (créer, voir le nombre de vues, supprimer) et les stories des amis (Statuts récents / Statuts consultés), visionneuse plein écran. |
+| **Stories** | Mon statut (créer, voir le nombre de vues, supprimer) et les stories des amis (Statuts récents / Statuts consultés), anneau d'avatar divisé en autant de segments que de stories, visionneuse plein écran (légende d'une photo en bas). |
 | **Profil** | Avatar, pseudo, nom affiché, bio, statistiques réelles, carte du dragon, accès aux réglages (confidentialité, blocage, déconnexion). |
 
 - L'écran de **connexion / inscription** reste avant les onglets (comme aujourd'hui).
@@ -93,6 +93,13 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 - Formats bêta : **texte** (300 caractères max) et **photo** (max 3 Mo, compressée à 1080 px de large avant envoi).
 - **Durée** : 24 h après publication (`expire_at = créé + 24 h`), puis suppression de l'entrée **et** du fichier.
 - **Visibilité** : amis acceptés uniquement, jamais publique. Un non-ami ne peut rien voir (vérifié côté serveur).
+- **Affichage dans la liste** (ajout validé le 27/12/2026) : l'anneau autour de l'avatar est
+  divisé en autant de segments que de stories actives de la personne (segment coloré = story non vue,
+  gris = déjà vue). La liste ne dévoile aucun contenu : toutes les stories d'une personne
+  s'ouvrent uniquement quand on touche sa ligne, dans la visionneuse.
+- **Visionneuse** : barre de progression divisée en autant de segments que de stories (6 s chacune).
+  Pour une story **photo avec texte**, la légende est affichée **en bas**, sous la photo.
+  Les heures sont relatives : « à l'instant », « il y a X min », « il y a X h ».
 - **Vues** : enregistrée une fois par spectateur ; compteur et liste des vues visibles **uniquement par l'auteur**.
 - L'auteur peut **supprimer** sa story avant l'expiration.
 - **Répondre / réagir** à une story = envoyer un message privé à l'auteur (avec la mention « Réponse à ta story »),
@@ -163,6 +170,7 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
 | Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
 | Maquettes | 5 onglets (Stories validé le 25/12/2026, onglet Flamme validé le 27/12/2026) ; pas d'appels, pas de classement, pas de publications | validé |
+| Affichage des stories | Anneau d'avatar divisé en autant de segments que de stories (coloré = non vue, gris = vue) ; contenu visible seulement au clic dans la visionneuse ; légende d'une photo en bas | ✅ confirmé (27/12/2026) |
 
 ## 8. Critères d'acceptation (bêta)
 
@@ -182,6 +190,7 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | A12 | Bloquer, retirer un ami et signaler sont accessibles et fonctionnels. |
 | A13 | L'onglet Flamme reprend la maquette mobile (en-tête, mascotte + niveau, flamme collective, carte groupe 4/4 avec avatars et statuts réels, chat du groupe) sans débordement horizontal. |
 | A14 | Le créateur peut retirer un autre membre, tout membre peut quitter le groupe ; le départ du créateur transmet le rôle et le départ du dernier membre supprime le groupe et son chat (vérifié côté serveur). |
+| A15 | L'anneau d'avatar d'un ami comporte un segment par story active ; une story photo affiche sa légende en bas. |
 
 ## 9. Stack et contraintes
 
