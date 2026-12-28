@@ -122,9 +122,23 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 - **Jour de référence** : minuit **heure de Paris** (`Europe/Paris`), déjà en place dans le code.
 - **Groupe incomplet** (départ ou suppression d'un compte) : les places libres comptent 0 %, la flamme ne peut
   pas être validée (il faut 4 validations), les membres restants peuvent inviter un remplaçant avec le code.
+- **Gestion du groupe** (ajout validé le 27/12/2026) : le créateur peut **retirer un autre membre** (jamais
+  lui-même) après confirmation ; tout membre peut **quitter le groupe**. Si le créateur part, le rôle passe au
+  plus ancien membre restant ; si le dernier membre part, le groupe est supprimé (chat, flammes et suivi de
+  mascotte compris). Un membre retiré ou parti perd immédiatement l'accès au groupe et à son chat (vérifié
+  côté serveur).
+- **Onglet Flamme** (refonte validée le 27/12/2026, fidèle à la maquette mobile) : thème sombre violet/orange,
+  en-tête « 🔥 Flamme — Ton cercle d'amis » avec raccourcis Amis et Réglages, héros mascotte centré avec badge
+  « ⭐ NIVEAU XX », carte mascotte (nom, jours de flamme validés + prochain stade, pastille de série), carte
+  « Flamme collective » (grand pourcentage, jauge, message, bouton « 🔥 Participer à la flamme › »), carte
+  « Ton groupe » (N/4 membres, bouton « Inviter un ami » qui ouvre le code d'invitation, grille de 4 membres
+  avec photo ou initiale colorée, statut réel « A flambé » / « En attente », places libres, ligne « Chat du
+  groupe › », action discrète « Quitter le groupe »). Sans groupe : formulaires sombres pour créer ou rejoindre.
+  Les statuts affichent uniquement la flamme réelle du jour (pas de fausse présence « en ligne », hors bêta/V2).
 - **Dragon** : 5 stades selon les jours de flamme validés (seuils actuels conservés :
   1 jour = Bébé dragon, 3 = Jeune dragon, 7 = Dragon vétéran, 14 = Dragon légendaire).
-- **Niveau simple** : « Niv. X » = nombre de jours de flamme validés + barre vers le stade suivant.
+- **Niveau simple** : nombre de jours de flamme validés, affiché sur le Profil (« Niv. X » + barre vers le
+  stade suivant) et sur l'onglet Flamme (badge « ⭐ NIVEAU XX » à deux chiffres).
 - **États d'un membre** : `validé` (a validé aujourd'hui), `à valider` (pas encore aujourd'hui),
   `en retard` (n'a pas validé hier), `indisponible` (compte supprimé).
 - Récompenses, badges, historique détaillé : hors bêta (V2).
@@ -145,9 +159,10 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | Messages texte | 1 à 500 caractères, retours à la ligne conservés | ✅ confirmé (23/12/2026) |
 | Répondre à un message | toucher une bulle la cite dans la réponse envoyée | ✅ confirmé (26/12/2026) |
 | Groupe incomplet | places libres à 0 %, la flamme ne peut pas être validée, remplaçant via le code | ✅ confirmé (23/12/2026) |
+| Retirer un membre / quitter le groupe | créateur seul peut retirer un autre membre ; tout membre peut partir ; départ du créateur = rôle transmis au plus ancien membre restant ; dernier membre = groupe supprimé | ✅ confirmé (27/12/2026) |
 | Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
 | Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
-| Maquettes | 5 onglets (Stories validé le 25/12/2026) ; pas d'appels, pas de classement, pas de publications | validé |
+| Maquettes | 5 onglets (Stories validé le 25/12/2026, onglet Flamme validé le 27/12/2026) ; pas d'appels, pas de classement, pas de publications | validé |
 
 ## 8. Critères d'acceptation (bêta)
 
@@ -165,13 +180,16 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | A10 | Un membre ne peut pas valider plusieurs fois pour la même journée de référence. |
 | A11 | Le profil et les statistiques affichent uniquement les données réelles du compte. |
 | A12 | Bloquer, retirer un ami et signaler sont accessibles et fonctionnels. |
+| A13 | L'onglet Flamme reprend la maquette mobile (en-tête, mascotte + niveau, flamme collective, carte groupe 4/4 avec avatars et statuts réels, chat du groupe) sans débordement horizontal. |
+| A14 | Le créateur peut retirer un autre membre, tout membre peut quitter le groupe ; le départ du créateur transmet le rôle et le départ du dernier membre supprime le groupe et son chat (vérifié côté serveur). |
 
 ## 9. Stack et contraintes
 
 - **Front** : HTML / CSS / JavaScript simple, sans framework ; **Supabase** (comptes, base, temps réel, stockage) ; **Netlify**.
 - **Coût** : 0 €/mois. Stockage Supabase inclus : **1 Go** → d'où les limites strictes et le nettoyage automatique à 24 h.
 - **Design** : mobile-first Android, thème sombre violet / orange (identité actuelle), cartes arrondies, halos,
-  mascotte dragon ; les 4 maquettes du cahier des charges servent de référence d'esprit.
+  mascotte dragon ; les maquettes du cahier des charges servent de référence d'esprit, et l'onglet Flamme suit
+  la maquette validée le 27/12/2026.
 - **Langue** : français. **Dates** : `jj/mm/aaaa`.
 
 ## 10. Étapes de la version bêta

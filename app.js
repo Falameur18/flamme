@@ -95,6 +95,7 @@
       document.body.classList.remove("amis-ouvert");
       document.body.classList.remove("stories-ouvert");
       document.body.classList.remove("messages-ouvert");
+      document.body.classList.remove("flamme-ouverte");
     }
     Object.keys(ecrans).forEach((cle) => {
       ecrans[cle].classList.toggle("cache", cle !== nom);
@@ -102,14 +103,22 @@
     window.scrollTo(0, 0);
   }
 
+  // Classe de base d'un message (ex. "fl-toast", "fl-dialogue-message") :
+  // on la garde pour que le thème sombre continue de s'appliquer aux pastilles.
+  function classesBaseMessage(element) {
+    return Array.from(element.classList).filter((classe) =>
+      classe !== "message" && classe !== "erreur" && classe !== "succes"
+    );
+  }
+
   function afficherMessage(element, texte, type) {
     element.textContent = texte;
-    element.className = "message" + (type ? " " + type : "");
+    element.className = ["message"].concat(classesBaseMessage(element), type ? [type] : []).join(" ");
   }
 
   function viderMessage(element) {
     element.textContent = "";
-    element.className = "message";
+    element.className = ["message"].concat(classesBaseMessage(element)).join(" ");
   }
 
   // Affiche une confirmation qui s'efface toute seule au bout de quelques secondes.
@@ -224,6 +233,7 @@
     document.body.classList.toggle("amis-ouvert", nom === "amis");
     document.body.classList.toggle("stories-ouvert", nom === "stories");
     document.body.classList.toggle("messages-ouvert", nom === "messages");
+    document.body.classList.toggle("flamme-ouverte", nom === "flamme");
     // Si la visionneuse de story était restée ouverte, on la referme.
     if (nom !== "stories" && storyOuverte) {
       fermerStoryPleinEcran(false);
@@ -415,6 +425,10 @@
     if (texte.indexOf("GROUPE_PLEIN") !== -1) return "Ce groupe est complet (4 membres max).";
     if (texte.indexOf("CODE_INVALIDE") !== -1) return "Ce code ne correspond à aucun groupe.";
     if (texte.indexOf("NOM_INVALIDE") !== -1) return "Le nom du groupe doit faire 1 à 30 caractères.";
+    if (texte.indexOf("PAS_DE_GROUPE") !== -1) return "Tu n'es plus dans un groupe.";
+    if (texte.indexOf("PAS_CREATEUR") !== -1) return "Seul le créateur du groupe peut retirer un membre.";
+    if (texte.indexOf("MEMBRE_INTROUVABLE") !== -1) return "Ce membre n'est plus dans le groupe.";
+    if (texte.indexOf("SOI_MEME") !== -1) return "Pour partir, utilise « Quitter le groupe ».";
     if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
     return "Oups, un problème est survenu. Vérifie ta connexion et réessaie.";
   }
@@ -443,10 +457,12 @@
           id: groupe.id,
           nom: groupe.nom,
           code: groupe.code,
+          createurId: groupe.createur_id || null,
           conversationId: groupe.conversation_id || null,
           membres: (groupe.membres || []).map((membre) => ({
             id: membre.id,
-            pseudo: membre.pseudo || "?"
+            pseudo: membre.pseudo || "?",
+            avatarUrl: membre.avatar_url || ""
           }))
         };
       }
@@ -477,7 +493,6 @@
     const blocAvec = $("bloc-groupe");
 
     if (!groupeActuel) {
-      document.body.classList.remove("dans-groupe");
       if (chatActif && chatActif.type === "groupe") {
         fermerChatPlein(false);
       }
@@ -486,8 +501,6 @@
       return;
     }
 
-    // La page du groupe tient sur un seul écran (aucun défilement).
-    document.body.classList.add("dans-groupe");
     blocSans.classList.add("cache");
     blocAvec.classList.remove("cache");
 
@@ -501,13 +514,18 @@
     majEnteteChat();
   }
 
-  // Affiche les 4 places : membres présents (avec leur statut du jour) puis places libres.
+  // Affiche les 4 places : membres présents (avatar, pseudo, statut du jour) puis places libres.
+  const COULEURS_AVATAR_MEMBRE = ["#7c3aed", "#3b82f6", "#ec4899", "#f97316"];
+
   function afficherMembres() {
     // La déconnexion a pu arriver pendant un chargement : plus de groupe à afficher.
     if (!groupeActuel) {
       return;
     }
     const liste = $("liste-membres");
+    if (!liste) {
+      return;
+    }
     liste.innerHTML = "";
 
     // Statuts "a flambé aujourd'hui" fournis par le serveur, associés par pseudo.
@@ -517,40 +535,208 @@
         statuts[membre.pseudo] = membre.a_flamme === true;
       });
     }
+    const estCreateur = !!(utilisateurCourant && groupeActuel.createurId === utilisateurCourant.id);
 
     for (let i = 0; i < MAX_MEMBRES; i++) {
       const element = document.createElement("li");
       const membre = groupeActuel.membres[i];
 
       if (membre) {
-        element.className = "membre";
-        const estMoi = utilisateurCourant && membre.id === utilisateurCourant.id;
-        if (estMoi) {
-          element.classList.add("moi");
+        const estMoi = !!(utilisateurCourant && membre.id === utilisateurCourant.id);
+        element.className = "fl-membre" + (estMoi ? " moi" : "");
+
+        const enveloppe = document.createElement("span");
+        enveloppe.className = "fl-membre-avatar-enveloppe";
+
+        if (membre.avatarUrl) {
+          const photo = document.createElement("img");
+          photo.className = "fl-membre-avatar fl-membre-photo";
+          photo.src = membre.avatarUrl;
+          photo.alt = "";
+          photo.loading = "lazy";
+          enveloppe.appendChild(photo);
+        } else {
+          const initiale = document.createElement("span");
+          initiale.className = "fl-membre-avatar";
+          initiale.style.background = COULEURS_AVATAR_MEMBRE[i % COULEURS_AVATAR_MEMBRE.length];
+          initiale.textContent = (membre.pseudo || "?").trim().charAt(0).toUpperCase() || "?";
+          initiale.setAttribute("aria-hidden", "true");
+          enveloppe.appendChild(initiale);
         }
+
+        // Le créateur peut retirer les autres membres (jamais lui-même ici).
+        if (estCreateur && !estMoi) {
+          const retirer = document.createElement("button");
+          retirer.type = "button";
+          retirer.className = "fl-membre-retirer";
+          retirer.dataset.retirerId = membre.id;
+          retirer.dataset.retirerPseudo = membre.pseudo;
+          retirer.setAttribute("aria-label", "Retirer @" + membre.pseudo + " du groupe");
+          retirer.title = "Retirer du groupe";
+          retirer.textContent = "×";
+          enveloppe.appendChild(retirer);
+        }
+        element.appendChild(enveloppe);
 
         const pseudo = document.createElement("span");
-        pseudo.className = "membre-pseudo";
-        pseudo.textContent = membre.pseudo + (estMoi ? " (toi)" : "");
+        pseudo.className = "fl-membre-pseudo";
+        pseudo.textContent = membre.pseudo;
+        pseudo.title = membre.pseudo;
         element.appendChild(pseudo);
 
-        // Le statut n'apparaît que lorsque l'état de la flamme est chargé.
-        if (etatFlamme) {
-          const aFlamme = statuts[membre.pseudo] === true;
-          const badge = document.createElement("span");
-          badge.className = "membre-statut" + (aFlamme ? " fait" : "");
-          badge.textContent = aFlamme ? "✅" : "⏳";
-          badge.title = aFlamme ? "A flambé aujourd'hui" : "N'a pas encore flambé";
-          badge.setAttribute("aria-label", badge.title);
-          element.appendChild(badge);
-        }
+        const statut = document.createElement("span");
+        const aFlamme = etatFlamme ? statuts[membre.pseudo] === true : false;
+        statut.className = "fl-membre-statut" + (aFlamme ? " fait" : "");
+        statut.innerHTML = '<span class="fl-point" aria-hidden="true"></span>';
+        statut.appendChild(document.createTextNode(aFlamme ? "A flambé" : "En attente"));
+        element.appendChild(statut);
       } else {
-        element.className = "membre place-libre";
-        element.textContent = "Place libre";
+        element.className = "fl-membre fl-membre-libre";
+        const enveloppe = document.createElement("span");
+        enveloppe.className = "fl-membre-avatar-enveloppe";
+        const vide = document.createElement("span");
+        vide.className = "fl-membre-avatar fl-membre-vide";
+        vide.textContent = "＋";
+        vide.setAttribute("aria-hidden", "true");
+        enveloppe.appendChild(vide);
+        element.appendChild(enveloppe);
+
+        const pseudo = document.createElement("span");
+        pseudo.className = "fl-membre-pseudo";
+        pseudo.textContent = "Place libre";
+        element.appendChild(pseudo);
+
+        const statut = document.createElement("span");
+        statut.className = "fl-membre-statut";
+        statut.textContent = "Inviter";
+        element.appendChild(statut);
       }
 
       liste.appendChild(element);
     }
+  }
+
+  // --- Inviter un ami : ouvre le dialogue avec le code du groupe ---
+  function ouvrirInviteFlamme() {
+    if (!groupeActuel) return;
+    viderMessage($("msg-copier"));
+    $("fl-invite-dialogue").classList.remove("cache");
+    $("btn-fermer-invite").focus({ preventScroll: true });
+  }
+
+  function fermerInviteFlamme() {
+    $("fl-invite-dialogue").classList.add("cache");
+  }
+
+  $("btn-inviter-ami").addEventListener("click", ouvrirInviteFlamme);
+  $("btn-fermer-invite").addEventListener("click", fermerInviteFlamme);
+  $("btn-fermer-invite-x").addEventListener("click", fermerInviteFlamme);
+  $("fl-invite-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("fl-invite-dialogue")) fermerInviteFlamme();
+  });
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && !$("fl-invite-dialogue").classList.contains("cache")) {
+      fermerInviteFlamme();
+    }
+  });
+
+  // --- Retirer un membre (créateur) / quitter le groupe (tout le monde) ---
+  let actionGroupeEnAttente = null;
+
+  function fermerConfirmFlamme() {
+    actionGroupeEnAttente = null;
+    $("fl-confirm-dialogue").classList.add("cache");
+    viderMessage($("fl-confirm-message"));
+  }
+
+  function ouvrirConfirmFlamme(action) {
+    actionGroupeEnAttente = action;
+    viderMessage($("fl-confirm-message"));
+    if (action.type === "retirer") {
+      $("fl-confirm-titre").textContent = "Retirer ce membre ?";
+      $("fl-confirm-texte").textContent = "@" + action.pseudo + " sera retiré du groupe et ne verra plus le chat du groupe.";
+      $("btn-confirm-valider").textContent = "Retirer";
+    } else {
+      $("fl-confirm-titre").textContent = "Quitter le groupe ?";
+      const estCreateur = !!(utilisateurCourant && groupeActuel && groupeActuel.createurId === utilisateurCourant.id);
+      const autres = groupeActuel ? groupeActuel.membres.filter((m) => !utilisateurCourant || m.id !== utilisateurCourant.id).length : 0;
+      if (estCreateur && autres > 0) {
+        $("fl-confirm-texte").textContent = "Tu es le créateur : le groupe continuera avec les autres membres, qui deviendront à leur tour créateur.";
+      } else if (autres === 0) {
+        $("fl-confirm-texte").textContent = "Tu es le dernier membre : le groupe, ses flammes et son chat seront supprimés.";
+      } else {
+        $("fl-confirm-texte").textContent = "Tu ne feras plus partie du groupe et tu ne verras plus son chat.";
+      }
+      $("btn-confirm-valider").textContent = "Quitter";
+    }
+    $("fl-confirm-dialogue").classList.remove("cache");
+    $("btn-confirm-annuler").focus({ preventScroll: true });
+  }
+
+  $("liste-membres").addEventListener("click", (evenement) => {
+    const bouton = evenement.target.closest(".fl-membre-retirer");
+    if (bouton) {
+      ouvrirConfirmFlamme({
+        type: "retirer",
+        membreId: bouton.dataset.retirerId,
+        pseudo: bouton.dataset.retirerPseudo || "?"
+      });
+      return;
+    }
+    if (evenement.target.closest(".fl-membre-libre")) {
+      ouvrirInviteFlamme();
+    }
+  });
+
+  $("btn-quitter-groupe").addEventListener("click", () => {
+    if (!groupeActuel) return;
+    ouvrirConfirmFlamme({ type: "quitter" });
+  });
+
+  $("btn-confirm-annuler").addEventListener("click", fermerConfirmFlamme);
+  $("fl-confirm-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("fl-confirm-dialogue")) fermerConfirmFlamme();
+  });
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Escape" && !$("fl-confirm-dialogue").classList.contains("cache")) {
+      fermerConfirmFlamme();
+    }
+  });
+
+  $("btn-confirm-valider").addEventListener("click", async () => {
+    if (!actionGroupeEnAttente) return;
+    const action = actionGroupeEnAttente;
+    const bouton = $("btn-confirm-valider");
+    bouton.disabled = true;
+    viderMessage($("fl-confirm-message"));
+    try {
+      let erreur = null;
+      if (action.type === "retirer") {
+        const reponse = await supabase.rpc("retirer_membre_groupe", { p_membre_id: action.membreId });
+        erreur = reponse.error;
+      } else {
+        const reponse = await supabase.rpc("quitter_groupe");
+        erreur = reponse.error;
+      }
+      if (erreur) {
+        afficherMessage($("fl-confirm-message"), messageErreurGroupe(erreur), "erreur");
+        return;
+      }
+      fermerConfirmFlamme();
+      await chargerGroupe();
+    } catch (erreur) {
+      afficherMessage($("fl-confirm-message"), "Oups, un problème est survenu. Vérifie ta connexion et réessaie.", "erreur");
+    } finally {
+      bouton.disabled = false;
+    }
+  });
+
+  // --- En-tête Flamme : raccourcis vers Amis et Réglages (Profil) ---
+  if ($("btn-flamme-amis")) {
+    $("btn-flamme-amis").addEventListener("click", () => choisirOnglet("amis"));
+  }
+  if ($("btn-flamme-reglages")) {
+    $("btn-flamme-reglages").addEventListener("click", () => choisirOnglet("profil"));
   }
 
   // --- Créer un groupe ---
@@ -725,12 +911,21 @@
     $("bloc-flamme-jour").classList.toggle("validee", !!(etatFlamme && etatFlamme.validee));
 
     const bouton = $("btn-flammer");
+    const texteBouton = $("btn-flammer-texte");
     if (etatFlamme && etatFlamme.jai_flamme) {
       bouton.disabled = true;
-      bouton.textContent = "Déjà flammé aujourd'hui ✅";
+      if (texteBouton) {
+        texteBouton.textContent = "Participation enregistrée";
+      } else {
+        bouton.textContent = "Déjà flammé aujourd'hui ✅";
+      }
     } else {
       bouton.disabled = !etatFlamme;
-      bouton.textContent = "Flammer 🔥";
+      if (texteBouton) {
+        texteBouton.textContent = "Participer à la flamme";
+      } else {
+        bouton.textContent = "Participer à la flamme";
+      }
     }
     majEnteteChat();
   }
@@ -743,10 +938,15 @@
 
     const message = $("msg-flammer");
     const bouton = $("btn-flammer");
+    const texteBouton = $("btn-flammer-texte");
     viderMessage(message);
 
     bouton.disabled = true;
-    bouton.textContent = "Flamme...";
+    if (texteBouton) {
+      texteBouton.textContent = "Flamme...";
+    } else {
+      bouton.textContent = "Flamme...";
+    }
 
     try {
       const { data, error } = await supabase.rpc("flammer");
@@ -833,8 +1033,15 @@
     }
     image.classList.add("stade-" + m.stade);
 
+    if ($("flamme-niveau")) {
+      const jours = Math.max(0, Number(m.jours_valides) || 0);
+      $("flamme-niveau").textContent = jours < 10 ? "0" + jours : String(jours);
+    }
     $("mascotte-nom").textContent = m.nom;
     $("mascotte-detail").textContent = detailMascotte(m);
+    if ($("flamme-serie")) {
+      $("flamme-serie").textContent = m.jours_valides > 0 ? "🔥 Série en cours" : "🔥 Lance ta série";
+    }
 
     const final = m.stade === 5;
     $("bloc-mascotte").classList.toggle("final", final);
