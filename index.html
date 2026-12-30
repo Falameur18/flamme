@@ -78,6 +78,12 @@
           <header class="messages-entete">
             <span class="messages-logo" aria-hidden="true">💬</span>
             <h3 class="messages-titre">Messages</h3>
+            <span class="notifs-place" data-notifs-onglet="messages">
+              <button id="btn-notifications" class="notifs-cloche" type="button" aria-label="Notifications" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5-6.71V4a2 2 0 1 0-4 0v.29A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
+                <span id="notifs-badge" class="notifs-badge cache" aria-hidden="true"></span>
+              </button>
+            </span>
           </header>
 
           <!-- Sous-onglets : Discussions privées / Groupes -->
@@ -110,6 +116,7 @@
           <div class="amis-entete">
             <span class="amis-logo" aria-hidden="true">🔥</span>
             <h3 class="amis-titre">Amis</h3>
+            <span class="notifs-place" data-notifs-onglet="amis"></span>
           </div>
 
           <!-- Recherche par pseudo (pseudo + avatar seulement) -->
@@ -176,6 +183,7 @@
           <header class="stories-entete">
             <span class="stories-logo" aria-hidden="true">📸</span>
             <h3 class="stories-titre">Stories</h3>
+            <span class="notifs-place" data-notifs-onglet="stories"></span>
             <button id="btn-creer-story" class="stories-creer" type="button" aria-label="Créer une story" title="Créer une story">+</button>
           </header>
 
@@ -218,6 +226,9 @@
                   <p id="story-heure" class="story-heure">…</p>
                 </div>
               </div>
+              <button id="btn-vues-story" class="story-vues-btn cache" type="button" aria-label="Voir qui a vu cette story">
+                <span aria-hidden="true">👁</span> <span id="story-vues-compteur">0</span>
+              </button>
               <button id="btn-menu-story" class="story-menu" type="button" aria-label="Options de la story" aria-haspopup="menu" aria-expanded="false">⋮</button>
             </header>
 
@@ -255,6 +266,7 @@
               <button id="btn-flamme-reglages" class="fl-entete-btn" type="button" aria-label="Ouvrir mes réglages" title="Réglages">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4.9a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-.9-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-.9a7.6 7.6 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.6 7.6 0 0 0 1.7-1l2.4.9 2-3.4-2-1.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
               </button>
+              <span class="notifs-place" data-notifs-onglet="flamme"></span>
             </div>
           </header>
 
@@ -376,6 +388,7 @@
               <p id="profil-pseudo" class="profil-pseudo">@…</p>
               <p id="profil-bio-affiche" class="profil-bio cache"></p>
             </div>
+            <span class="notifs-place" data-notifs-onglet="profil"></span>
           </div>
 
           <!-- Statistiques réelles du compte -->
@@ -574,11 +587,27 @@
           <button id="btn-annuler-reponse" class="chat-reponse-annuler" type="button" aria-label="Annuler la réponse à ce message">✕</button>
         </div>
         <p id="msg-chat" class="message" role="status" aria-live="polite"></p>
+        <!-- Enregistrement / envoi d'un message vocal -->
+        <div id="chat-vocal" class="chat-vocal cache" role="group" aria-label="Message vocal">
+          <button id="btn-vocal-annuler" class="chat-vocal-btn chat-vocal-annuler" type="button" aria-label="Annuler le vocal">✕</button>
+          <span id="chat-vocal-etat" class="chat-vocal-etat">
+            <span id="chat-vocal-point" class="chat-vocal-point" aria-hidden="true"></span>
+            <span id="chat-vocal-temps" class="chat-vocal-temps">0:00</span>
+            <span id="chat-vocal-info" class="chat-vocal-info">Enregistrement…</span>
+          </span>
+          <audio id="chat-vocal-audio" class="chat-vocal-audio cache" controls preload="metadata"></audio>
+          <button id="btn-vocal-envoyer" class="chat-vocal-btn chat-vocal-envoyer" type="button" aria-label="Arrêter l'enregistrement">✓</button>
+        </div>
         <div class="chat-barre">
           <label for="chat-saisie" class="chat-label">Ton message</label>
           <textarea id="chat-saisie" class="chat-saisie" name="message" rows="1" maxlength="500"
                     placeholder="Message..." autocapitalize="sentences"
                     enterkeyhint="enter" required></textarea>
+          <button type="button" id="btn-enregistrer-vocal" class="btn-vocal-chat" aria-label="Enregistrer un message vocal" title="Message vocal">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/>
+            </svg>
+          </button>
           <button type="submit" id="btn-envoyer-message" class="btn-envoyer-chat" aria-label="Envoyer le message" title="Envoyer">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
               <path fill="currentColor" d="M3.4 20.4 21.8 12 3.4 3.6l2.1 6.8 9.3 1.6-9.3 1.6-2.1 6.8z"/>
@@ -615,6 +644,31 @@
       <h2 id="overlay-nom" class="overlay-nom">Bébé dragon</h2>
       <p id="overlay-detail" class="overlay-detail"></p>
       <button id="btn-fermer-overlay" class="btn btn-overlay" type="button">Trop bien ! 🔥</button>
+    </div>
+  </div>
+
+  <!-- Vues d'une story (auteur uniquement) -->
+  <div id="story-vues-dialogue" class="story-vues-fond cache">
+    <div class="story-vues-carte" role="dialog" aria-modal="true" aria-labelledby="story-vues-titre">
+      <button id="btn-fermer-story-vues" class="story-vues-x" type="button" aria-label="Fermer">✕</button>
+      <h3 id="story-vues-titre" class="story-vues-titre">Vues de la story</h3>
+      <p id="story-vues-nombre" class="story-vues-nombre"></p>
+      <p id="story-vues-message" class="message story-vues-message" role="status" aria-live="polite"></p>
+      <ul id="story-vues-liste" class="story-vues-liste"></ul>
+      <p id="story-vues-vide" class="story-vues-vide cache">Personne n'a encore vu cette story.</p>
+    </div>
+  </div>
+
+  <!-- Notifications internes (messages, vocaux, vues de story) -->
+  <div id="notifs-dialogue" class="notifs-fond cache">
+    <div class="notifs-panneau" role="dialog" aria-modal="true" aria-labelledby="notifs-titre">
+      <header class="notifs-entete">
+        <h3 id="notifs-titre" class="notifs-titre">🔔 Notifications</h3>
+        <button id="btn-fermer-notifs" class="notifs-x" type="button" aria-label="Fermer">✕</button>
+      </header>
+      <p id="notifs-message" class="message notifs-message" role="status" aria-live="polite"></p>
+      <ul id="notifs-liste" class="notifs-liste"></ul>
+      <p id="notifs-vide" class="notifs-vide cache">Aucune notification pour l'instant.</p>
     </div>
   </div>
 

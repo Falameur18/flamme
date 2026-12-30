@@ -7,6 +7,7 @@
 // Bêta, étape 4 : bloquer et signaler (depuis l'onglet Amis, blocages listés dans le Profil).
 // Bêta, étape 5 : stories (texte + photo 24 h, visionneuse plein écran).
 // Bêta, étape 6 : messagerie (discussions privées + Groupe Flamme, 24 h, réponses, non lus).
+// Ajouts : messages vocaux (60 s max), liste des vues d'une story (auteur), notifications internes.
 (function () {
   "use strict";
 
@@ -82,6 +83,28 @@
   let conversationsErreur = false;
   let jetonConversations = 0;
   let filtreMessages = "discussions";  // Sous-onglet affiché : "discussions" ou "groupes"
+  // Messages vocaux (enregistrement dans la conversation ouverte)
+  const MAX_VOCAL_SECONDES = 60;
+  const MAX_VOCAL_OCTETS = 2 * 1024 * 1024;
+  let vocalEnregistreur = null;
+  let vocalFlux = null;
+  let vocalMorceaux = [];
+  let vocalDebut = 0;
+  let vocalDureeSecondes = 0;
+  let vocalMinuteur = null;
+  let vocalBlob = null;
+  let vocalUrlApercu = null;
+  let vocalEtat = "inactif";         // "inactif" | "demande" | "enregistrement" | "pret" | "envoi"
+  let vocalAnnule = false;
+  let vocalJeton = 0;                // Ignore une demande de micro / un envoi d'une conversation déjà quittée
+  // Notifications internes
+  let notifications = { non_lues: 0, notifications: [] };
+  let notificationsChargees = false;
+  let jetonNotifications = 0;
+  let canalNotifications = null;
+  let minuteurNotificationsTempsReel = null;
+  let notifsOuvert = false;
+  let focusAvantNotifs = null;
   let profil = null;
   let profilFormulaireModifie = false;
   let envoiAvatarEnCours = false;
@@ -204,6 +227,19 @@
     }
   }
 
+  // La cloche de notifications est placée dans l'en-tête de l'onglet actif
+  // (chaque thème sombre a son propre en-tête).
+  function placerClocheNotifications(nom) {
+    const bouton = $("btn-notifications");
+    if (!bouton) return;
+    const emplacement =
+      document.querySelector('[data-notifs-onglet="' + nom + '"]') ||
+      document.querySelector("[data-notifs-onglet]");
+    if (emplacement && bouton.parentElement !== emplacement) {
+      emplacement.appendChild(bouton);
+    }
+  }
+
   // Affiche le panneau demandé et met en évidence son bouton dans la barre du bas.
   function choisirOnglet(nom, memoriser) {
     if (!ONGLETS.includes(nom)) {
@@ -234,6 +270,7 @@
     document.body.classList.toggle("stories-ouvert", nom === "stories");
     document.body.classList.toggle("messages-ouvert", nom === "messages");
     document.body.classList.toggle("flamme-ouverte", nom === "flamme");
+    placerClocheNotifications(nom);
     // Si la visionneuse de story était restée ouverte, on la referme.
     if (nom !== "stories" && storyOuverte) {
       fermerStoryPleinEcran(false);
@@ -1216,13 +1253,24 @@
     return memeJour ? formaterHeureCourte(iso) : formatDateFr(iso);
   }
 
+  // Durée d'un vocal au format "0:05" (minutes:secondes).
+  function formaterDureeVocal(secondes) {
+    const total = Math.max(0, Math.round(Number(secondes) || 0));
+    const minutes = Math.floor(total / 60);
+    const reste = total % 60;
+    return minutes + ":" + (reste < 10 ? "0" : "") + reste;
+  }
+
   // Texte court du dernier message, affiché sous le nom dans la liste.
   function apercuDernierMessage(dernier, estGroupe) {
     if (!dernier) {
       return estGroupe ? "Lance la discussion ! 🔥" : "Commence la discussion";
     }
     const estMoi = utilisateurCourant && dernier.auteur_id === utilisateurCourant.id;
-    const texte = String(dernier.contenu || "").replace(/\s+/g, " ").trim();
+    const estVocal = dernier.type === "vocal";
+    let texte = estVocal
+      ? "🎤 Message vocal" + (dernier.duree_sec ? " (" + formaterDureeVocal(dernier.duree_sec) + ")" : "")
+      : String(dernier.contenu || "").replace(/\s+/g, " ").trim();
     let contenu = texte;
     if (dernier.reponse_story) {
       contenu = (estMoi ? "Réponse à sa story · " : "Réponse à ta story · ") + texte;
@@ -1528,6 +1576,8 @@
       return;
     }
     if (!utilisateurCourant || !chatActif || chatActif.conversationId !== conversationId) return;
+    // Les notifications de cette conversation sont lues aussi (la pastille se met à jour).
+    marquerNotificationsLues(conversationId);
     // La liste se met à jour (non-lus à zéro, conversation créée si besoin).
     chargerConversations(true);
   }
@@ -1546,12 +1596,14 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && utilisateurCourant) {
       rafraichirMessagerieSilencieusement();
+      chargerNotifications(true);
     }
   });
 
   window.addEventListener("online", () => {
     if (utilisateurCourant) {
       rafraichirMessagerieSilencieusement();
+      chargerNotifications(true);
     }
   });
 
@@ -1681,6 +1733,9 @@
     if (texte.indexOf("CONVERSATION_INTERDITE") !== -1) return "Tu n'as pas accès à cette conversation.";
     if (texte.indexOf("CONVERSATION_INTROUVABLE") !== -1) return "Cette conversation n'existe plus.";
     if (texte.indexOf("STORY_INTROUVABLE") !== -1) return "Cette story n'est plus disponible.";
+    if (texte.indexOf("VOCAL_VIDE") !== -1) return "Enregistre un vocal avant de l'envoyer.";
+    if (texte.indexOf("VOCAL_DUREE_INVALIDE") !== -1) return "Vocal trop court ou trop long (60 secondes maximum).";
+    if (texte.indexOf("VOCAL_INVALIDE") !== -1) return "Impossible d'envoyer ce vocal. Réessaie.";
     if (texte.indexOf("NON_CONNECTE") !== -1) return "Ta session a expiré. Reconnecte-toi.";
     return "Oups, impossible d'envoyer le message. Vérifie ta connexion et réessaie.";
   }
@@ -1850,6 +1905,7 @@
     $("chat-saisie").value = "";
     majCompteurChat();
     majBarreReponse();
+    arreterVocalEtReinitialiser();
     viderMessage($("msg-chat"));
     majEnteteChat();
     afficherChatVide();
@@ -1872,6 +1928,8 @@
     ecran.classList.add("cache");
     document.body.classList.remove("chat-ouvert");
     viderMessage($("msg-chat"));
+    arreterVocalEtReinitialiser();
+    pauseTousLesVocaux(null);
     // La conversation n'est plus ouverte : on arrête les minuteurs et on oublie la réponse en cours.
     jetonMessages += 1;
     clearTimeout(minuteurExpirationMessages);
@@ -1899,6 +1957,7 @@
     idsMessagesAffiches = new Set();
     premierChargementMessages = true;
     viderMessage($("msg-chat"));
+    arreterVocalEtReinitialiser();
     $("chat-saisie").value = "";
     $("chat-saisie").style.height = "";
     $("chat-saisie").style.overflowY = "";
@@ -2081,19 +2140,29 @@
         colonne.appendChild(auteur);
       }
 
-      // La bulle est un bouton : un clic (ou Entrée) cite ce message dans la réponse.
-      const bulle = document.createElement("button");
-      bulle.type = "button";
-      bulle.className = "chat-bulle";
+      // Message vocal : bulle avec lecteur audio (pas de texte).
+      const estVocal = message.type === "vocal";
+      const extraitMessage = estVocal ? "🎤 Message vocal" : message.contenu;
+
+      // La bulle est un bouton (ou une zone cliquable pour un vocal) : un clic cite ce message.
+      const bulle = document.createElement(estVocal ? "div" : "button");
+      if (estVocal) {
+        bulle.tabIndex = 0;
+        bulle.setAttribute("role", "button");
+        bulle.classList.add("chat-bulle-vocal");
+      } else {
+        bulle.type = "button";
+      }
+      bulle.className = "chat-bulle" + (estVocal ? " chat-bulle-vocal" : "");
       bulle.dataset.repondreId = id;
       bulle.dataset.repondrePseudo = message.pseudo || "?";
-      bulle.dataset.repondreExtrait = extraitCourt(message.contenu, 120);
+      bulle.dataset.repondreExtrait = extraitCourt(extraitMessage, 120);
       const choisie = !!reponseCible && String(reponseCible.id) === id;
       if (choisie) bulle.classList.add("choisie");
       bulle.setAttribute("aria-pressed", choisie ? "true" : "false");
       bulle.setAttribute(
         "aria-label",
-        "Message de @" + (message.pseudo || "?") + " : " + extraitCourt(message.contenu, 80) +
+        "Message de @" + (message.pseudo || "?") + " : " + extraitCourt(extraitMessage, 80) +
           (choisie ? " (sélectionné pour répondre)" : ". Touche pour répondre à ce message.")
       );
 
@@ -2122,10 +2191,67 @@
         bulle.appendChild(citation);
       }
 
-      const texte = document.createElement("span");
-      texte.className = "chat-texte";
-      texte.textContent = message.contenu;
-      bulle.appendChild(texte);
+      if (estVocal) {
+        // Lecteur du vocal : bouton lecture/pause, barre de progression et durée.
+        const lecteur = document.createElement("span");
+        lecteur.className = "chat-vocal-lecteur";
+        const boutonLecture = document.createElement("button");
+        boutonLecture.type = "button";
+        boutonLecture.className = "chat-vocal-play";
+        boutonLecture.setAttribute("aria-label", "Lire le message vocal");
+        boutonLecture.textContent = "▶";
+        const piste = document.createElement("span");
+        piste.className = "chat-vocal-piste";
+        const remplissage = document.createElement("span");
+        remplissage.className = "chat-vocal-remplissage";
+        piste.appendChild(remplissage);
+        const duree = document.createElement("span");
+        duree.className = "chat-vocal-duree";
+        duree.textContent = formaterDureeVocal(message.duree_sec);
+        lecteur.appendChild(boutonLecture);
+        lecteur.appendChild(piste);
+        lecteur.appendChild(duree);
+        bulle.appendChild(lecteur);
+
+        const audio = document.createElement("audio");
+        audio.className = "chat-vocal-source";
+        audio.preload = "metadata";
+        audio.src = message.media_url || "";
+        audio.hidden = true;
+        audio.addEventListener("play", () => {
+          pauseTousLesVocaux(audio);
+          boutonLecture.textContent = "❚❚";
+          boutonLecture.setAttribute("aria-label", "Mettre en pause le message vocal");
+        });
+        audio.addEventListener("pause", () => {
+          boutonLecture.textContent = "▶";
+          boutonLecture.setAttribute("aria-label", "Lire le message vocal");
+        });
+        audio.addEventListener("timeupdate", () => {
+          const total = isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : Number(message.duree_sec) || 0;
+          const ecoule = audio.currentTime || 0;
+          remplissage.style.width = total > 0 ? Math.min(100, (ecoule / total) * 100) + "%" : "0%";
+          if (total > 0) duree.textContent = formaterDureeVocal(ecoule) + " / " + formaterDureeVocal(total);
+        });
+        audio.addEventListener("ended", () => {
+          remplissage.style.width = "0%";
+          duree.textContent = formaterDureeVocal(message.duree_sec);
+          boutonLecture.textContent = "▶";
+          boutonLecture.setAttribute("aria-label", "Lire le message vocal");
+        });
+        audio.addEventListener("error", () => {
+          duree.textContent = "Indisponible";
+          boutonLecture.disabled = true;
+        });
+        bulle.appendChild(audio);
+      } else {
+        const texte = document.createElement("span");
+        texte.className = "chat-texte";
+        texte.textContent = message.contenu;
+        bulle.appendChild(texte);
+      }
 
       const heure = document.createElement("span");
       heure.className = "chat-heure";
@@ -2179,9 +2305,41 @@
   });
 
   // Un clic sur une bulle (ou Entrée/Espace) la choisit comme message auquel répondre.
+  // Pour un vocal, le bouton lecture/pause est indépendant du clic sur la bulle.
   $("chat-messages").addEventListener("click", (evenement) => {
+    const boutonLecture = evenement.target.closest(".chat-vocal-play");
+    if (boutonLecture) {
+      const bulleVocale = boutonLecture.closest(".chat-bulle");
+      const audio = bulleVocale ? bulleVocale.querySelector("audio.chat-vocal-source") : null;
+      if (audio) {
+        if (audio.paused) {
+          const lecture = audio.play();
+          if (lecture && typeof lecture.catch === "function") {
+            lecture.catch(() => {});
+          }
+        } else {
+          audio.pause();
+        }
+      }
+      return;
+    }
     const bulle = evenement.target.closest(".chat-bulle");
     if (!bulle || !chatActif) return;
+    choisirReponseMessage(
+      bulle.dataset.repondreId,
+      bulle.dataset.repondrePseudo,
+      bulle.dataset.repondreExtrait
+    );
+  });
+
+  // Accessibilité : Entrée/Espace sur une bulle vocale (hors bouton lecture) la cite en réponse.
+  $("chat-messages").addEventListener("keydown", (evenement) => {
+    if (evenement.key !== "Enter" && evenement.key !== " ") return;
+    const cible = evenement.target;
+    if (!cible || cible.closest(".chat-vocal-play")) return;
+    const bulle = cible.closest(".chat-bulle-vocal");
+    if (!bulle || !chatActif) return;
+    evenement.preventDefault();
     choisirReponseMessage(
       bulle.dataset.repondreId,
       bulle.dataset.repondrePseudo,
@@ -2279,6 +2437,505 @@
       bouton.disabled = false;
       bouton.removeAttribute("aria-busy");
     }
+  });
+
+  // =====================================================================
+  // MESSAGES VOCAUX (60 secondes maximum, bucket "vocaux")
+  // =====================================================================
+
+  // Met en pause tous les vocaux affichés, sauf celui qu'on veut jouer.
+  function pauseTousLesVocaux(sauf) {
+    document.querySelectorAll("#chat-messages audio.chat-vocal-source").forEach((audio) => {
+      if (sauf && audio === sauf) return;
+      if (!audio.paused) {
+        try {
+          audio.pause();
+        } catch (erreur) {
+          // Rien à faire : le lecteur n'est plus utilisable.
+        }
+      }
+    });
+  }
+
+  // Petit identifiant unique pour le nom du fichier audio (sans dépendance).
+  function identifiantAleatoire() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+    } catch (erreur) {
+      // On retombe sur l'identifiant ci-dessous.
+    }
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+  }
+
+  // Type audio de base envoyé au stockage (sans le suffixe ";codecs=...").
+  function typeBaseAudio(type) {
+    const base = String(type || "").split(";")[0].trim().toLowerCase();
+    return base || "audio/webm";
+  }
+
+  // Extension du fichier audio selon le type enregistré par le navigateur.
+  function extensionAudio(type) {
+    const base = typeBaseAudio(type);
+    if (base.indexOf("mp4") !== -1 || base.indexOf("m4a") !== -1 || base.indexOf("aac") !== -1) return "m4a";
+    if (base.indexOf("ogg") !== -1) return "ogg";
+    if (base.indexOf("mpeg") !== -1 || base.indexOf("mp3") !== -1) return "mp3";
+    if (base.indexOf("wav") !== -1) return "wav";
+    return "webm";
+  }
+
+  // Type audio accepté par le navigateur pour l'enregistrement (Chrome, Firefox, Safari).
+  function choisirTypeVocal() {
+    if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+      return "";
+    }
+    const candidats = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus",
+      "audio/ogg"
+    ];
+    for (let i = 0; i < candidats.length; i++) {
+      if (MediaRecorder.isTypeSupported(candidats[i])) return candidats[i];
+    }
+    return "";
+  }
+
+  // Pendant un vocal (enregistrement, écoute ou envoi), on empêche d'envoyer un texte par erreur.
+  function majControlesPendantVocal(actif) {
+    const champ = $("chat-saisie");
+    const envoyer = $("btn-envoyer-message");
+    const micro = $("btn-enregistrer-vocal");
+    if (champ) champ.disabled = !!actif;
+    if (envoyer) envoyer.disabled = !!actif;
+    if (micro) {
+      micro.disabled = !!actif;
+      micro.classList.toggle("actif", !!actif);
+    }
+  }
+
+  function libererFluxVocal() {
+    if (vocalFlux) {
+      vocalFlux.getTracks().forEach((piste) => {
+        try {
+          piste.stop();
+        } catch (erreur) {
+          // Le micro est déjà relâché.
+        }
+      });
+      vocalFlux = null;
+    }
+  }
+
+  function libererApercuVocal() {
+    const audio = $("chat-vocal-audio");
+    if (audio) {
+      try {
+        audio.pause();
+      } catch (erreur) {
+        // Rien à faire.
+      }
+      audio.removeAttribute("src");
+      try {
+        audio.load();
+      } catch (erreur) {
+        // Rien à faire.
+      }
+    }
+    if (vocalUrlApercu) {
+      try {
+        URL.revokeObjectURL(vocalUrlApercu);
+      } catch (erreur) {
+        // Rien à faire.
+      }
+      vocalUrlApercu = null;
+    }
+    vocalBlob = null;
+  }
+
+  // Remet complètement l'enregistrement vocal à zéro (fermeture du chat, annulation, déconnexion).
+  function arreterVocalEtReinitialiser() {
+    vocalJeton += 1;
+    clearInterval(vocalMinuteur);
+    vocalMinuteur = null;
+    if (vocalEnregistreur) {
+      vocalAnnule = true;
+      const enregistreur = vocalEnregistreur;
+      vocalEnregistreur = null;
+      try {
+        if (enregistreur.state !== "inactive") enregistreur.stop();
+      } catch (erreur) {
+        // L'enregistreur est déjà arrêté.
+      }
+    }
+    libererFluxVocal();
+    libererApercuVocal();
+    vocalMorceaux = [];
+    vocalEtat = "inactif";
+    vocalDureeSecondes = 0;
+    const bloc = $("chat-vocal");
+    if (bloc) bloc.classList.add("cache");
+    const audio = $("chat-vocal-audio");
+    if (audio) audio.classList.add("cache");
+    const etat = $("chat-vocal-etat");
+    if (etat) etat.classList.remove("cache");
+    const point = $("chat-vocal-point");
+    if (point) point.classList.add("cache");
+    const temps = $("chat-vocal-temps");
+    if (temps) temps.textContent = "0:00";
+    const info = $("chat-vocal-info");
+    if (info) info.textContent = "";
+    const boutonEnvoyer = $("btn-vocal-envoyer");
+    if (boutonEnvoyer) {
+      boutonEnvoyer.disabled = false;
+      boutonEnvoyer.textContent = "✓";
+      boutonEnvoyer.setAttribute("aria-label", "Arrêter l'enregistrement");
+    }
+    majControlesPendantVocal(false);
+  }
+
+  // Chronomètre affiché pendant l'enregistrement ; arrêt automatique à 60 secondes.
+  function majChronoVocal() {
+    if (vocalEtat !== "enregistrement") return;
+    const ecouleMs = Date.now() - vocalDebut;
+    const secondes = Math.min(MAX_VOCAL_SECONDES, Math.floor(ecouleMs / 1000));
+    vocalDureeSecondes = secondes;
+    const temps = $("chat-vocal-temps");
+    if (temps) temps.textContent = formaterDureeVocal(secondes);
+    if (ecouleMs >= MAX_VOCAL_SECONDES * 1000) {
+      const info = $("chat-vocal-info");
+      if (info) info.textContent = "60 secondes atteintes : vocal prêt à être envoyé.";
+      arreterEnregistrementVocal();
+    }
+  }
+
+  // Stoppe l'enregistrement : le vocal devient écoutable puis envoyable (ou annulable).
+  function arreterEnregistrementVocal() {
+    if (vocalEtat !== "enregistrement" || !vocalEnregistreur) return;
+    try {
+      if (vocalEnregistreur.state !== "inactive") {
+        vocalEnregistreur.stop();
+      }
+    } catch (erreur) {
+      arreterVocalEtReinitialiser();
+      afficherMessage($("msg-chat"), "L'enregistrement a échoué. Réessaie.", "erreur");
+    }
+  }
+
+  async function demarrerVocal() {
+    if (!utilisateurCourant || !chatActif) return;
+    if (vocalEtat === "demande" || vocalEtat === "enregistrement" || vocalEtat === "envoi") return;
+    const message = $("msg-chat");
+    viderMessage(message);
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function" ||
+        typeof MediaRecorder === "undefined") {
+      afficherMessage(
+        message,
+        "Ton navigateur ne permet pas d'enregistrer un vocal. Essaie avec Chrome, Edge ou Firefox à jour.",
+        "erreur"
+      );
+      return;
+    }
+
+    // Un aperçu précédent est remplacé par le nouvel enregistrement.
+    libererApercuVocal();
+    vocalMorceaux = [];
+    vocalAnnule = false;
+    const jeton = ++vocalJeton;
+
+    // Pendant la demande d'accès au micro, la barre indique l'attente et permet d'annuler.
+    vocalEtat = "demande";
+    majControlesPendantVocal(true);
+    const bloc = $("chat-vocal");
+    bloc.classList.remove("cache");
+    const apercu = $("chat-vocal-audio");
+    apercu.classList.add("cache");
+    const etat = $("chat-vocal-etat");
+    if (etat) etat.classList.remove("cache");
+    const point = $("chat-vocal-point");
+    if (point) point.classList.add("cache");
+    $("chat-vocal-temps").textContent = "0:00";
+    $("chat-vocal-info").textContent = "Demande d'accès au micro…";
+    const boutonEnvoyer = $("btn-vocal-envoyer");
+    boutonEnvoyer.disabled = true;
+    boutonEnvoyer.textContent = "✓";
+    boutonEnvoyer.setAttribute("aria-label", "Arrêter l'enregistrement et écouter le vocal");
+
+    let flux = null;
+    try {
+      flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (erreur) {
+      // Annulé ou conversation quittée pendant la demande : on ne touche à rien.
+      if (jeton !== vocalJeton) return;
+      arreterVocalEtReinitialiser();
+      const nom = erreur && erreur.name ? erreur.name : "";
+      if (nom === "NotAllowedError" || nom === "PermissionDeniedError" || nom === "SecurityError") {
+        afficherMessage(message, "Micro refusé. Autorise le micro dans ton navigateur pour envoyer un vocal.", "erreur");
+      } else if (nom === "NotFoundError" || nom === "DevicesNotFoundError") {
+        afficherMessage(message, "Aucun micro détecté sur cet appareil.", "erreur");
+      } else {
+        afficherMessage(message, "Impossible d'accéder au micro. Vérifie qu'il est libre et réessaie.", "erreur");
+      }
+      return;
+    }
+
+    // Déconnecté, conversation fermée/changée ou demande annulée pendant l'autorisation : on relâche le micro.
+    if (jeton !== vocalJeton || !utilisateurCourant || !chatActif) {
+      if (flux) {
+        try {
+          flux.getTracks().forEach((piste) => piste.stop());
+        } catch (erreur) {
+          // Rien à faire : le micro est déjà relâché.
+        }
+      }
+      return;
+    }
+    vocalFlux = flux;
+
+    const type = choisirTypeVocal();
+    try {
+      vocalEnregistreur = type ? new MediaRecorder(vocalFlux, { mimeType: type }) : new MediaRecorder(vocalFlux);
+    } catch (erreur) {
+      try {
+        vocalEnregistreur = new MediaRecorder(vocalFlux);
+      } catch (erreur2) {
+        arreterVocalEtReinitialiser();
+        afficherMessage(message, "Impossible de démarrer l'enregistrement sur ce navigateur.", "erreur");
+        return;
+      }
+    }
+
+    const enregistreur = vocalEnregistreur;
+    enregistreur.ondataavailable = (evenement) => {
+      if (evenement.data && evenement.data.size > 0) {
+        vocalMorceaux.push(evenement.data);
+      }
+    };
+    enregistreur.onerror = () => {
+      if (vocalEnregistreur !== enregistreur) return;
+      arreterVocalEtReinitialiser();
+      afficherMessage($("msg-chat"), "L'enregistrement a échoué. Réessaie.", "erreur");
+    };
+    enregistreur.onstop = () => {
+      // Arrêt tardif d'un enregistreur déjà annulé/remplacé : on ignore son événement.
+      if (vocalEnregistreur !== enregistreur || jeton !== vocalJeton) return;
+      const annule = vocalAnnule;
+      const dureeMs = Date.now() - vocalDebut;
+      const morceaux = vocalMorceaux.slice();
+      vocalEnregistreur = null;
+      clearInterval(vocalMinuteur);
+      vocalMinuteur = null;
+      libererFluxVocal();
+      vocalMorceaux = [];
+
+      if (annule || !utilisateurCourant || !chatActif) {
+        if (vocalEtat === "enregistrement") {
+          arreterVocalEtReinitialiser();
+        }
+        return;
+      }
+
+      const messageChat = $("msg-chat");
+      if (dureeMs < 500) {
+        arreterVocalEtReinitialiser();
+        afficherMessage(messageChat, "Vocal trop court : maintiens l'enregistrement au moins une seconde.", "erreur");
+        return;
+      }
+
+      const typeBlob = (morceaux[0] && morceaux[0].type) || type || "audio/webm";
+      const blob = new Blob(morceaux, { type: typeBlob });
+      if (blob.size === 0) {
+        arreterVocalEtReinitialiser();
+        afficherMessage(messageChat, "L'enregistrement est vide. Réessaie.", "erreur");
+        return;
+      }
+      if (blob.size > MAX_VOCAL_OCTETS) {
+        arreterVocalEtReinitialiser();
+        afficherMessage(messageChat, "Vocal trop lourd (2 Mo maximum). Réessaie avec un vocal plus court.", "erreur");
+        return;
+      }
+
+      vocalBlob = blob;
+      vocalDureeSecondes = Math.max(1, Math.min(MAX_VOCAL_SECONDES, Math.floor(dureeMs / 1000)));
+      if (vocalUrlApercu) {
+        try {
+          URL.revokeObjectURL(vocalUrlApercu);
+        } catch (erreur) {
+          // Rien à faire.
+        }
+      }
+      vocalUrlApercu = URL.createObjectURL(blob);
+      const audio = $("chat-vocal-audio");
+      audio.src = vocalUrlApercu;
+      audio.classList.remove("cache");
+      vocalEtat = "pret";
+
+      // En aperçu, seule la barre audio (avec lecture/pause) reste visible à côté des boutons.
+      const etat = $("chat-vocal-etat");
+      if (etat) etat.classList.add("cache");
+      $("chat-vocal-info").textContent = "Vocal prêt : écoute-le, puis envoie-le.";
+      const boutonEnvoyer = $("btn-vocal-envoyer");
+      boutonEnvoyer.disabled = false;
+      boutonEnvoyer.textContent = "Envoyer";
+      boutonEnvoyer.setAttribute("aria-label", "Envoyer le message vocal");
+    };
+
+    vocalDebut = Date.now();
+    vocalDureeSecondes = 0;
+    vocalEtat = "enregistrement";
+    majControlesPendantVocal(true);
+
+    // La barre est déjà affichée depuis la demande de micro : on passe à l'enregistrement.
+    if (etat) etat.classList.remove("cache");
+    if (point) point.classList.remove("cache");
+    $("chat-vocal-temps").textContent = "0:00";
+    $("chat-vocal-info").textContent = "Enregistrement… (60 s max)";
+    boutonEnvoyer.disabled = false;
+    boutonEnvoyer.textContent = "✓";
+    boutonEnvoyer.setAttribute("aria-label", "Arrêter l'enregistrement et écouter le vocal");
+
+    try {
+      enregistreur.start();
+    } catch (erreur) {
+      arreterVocalEtReinitialiser();
+      afficherMessage(message, "Impossible de démarrer l'enregistrement sur ce navigateur.", "erreur");
+      return;
+    }
+    vocalMinuteur = setInterval(majChronoVocal, 200);
+    majChronoVocal();
+  }
+
+  // Envoie le vocal : dépôt du fichier dans le bucket "vocaux" puis création du message.
+  async function envoyerVocal() {
+    if (!utilisateurCourant || !chatActif || !vocalBlob || vocalEtat !== "pret") return;
+    const conversation = chatActif;
+    const conversationId = conversation.conversationId;
+    const uid = utilisateurCourant.id;
+    const message = $("msg-chat");
+    viderMessage(message);
+
+    if (vocalBlob.size > MAX_VOCAL_OCTETS) {
+      afficherMessage(message, "Vocal trop lourd (2 Mo maximum).", "erreur");
+      return;
+    }
+    const duree = Math.max(1, Math.min(MAX_VOCAL_SECONDES, Math.round(Number(vocalDureeSecondes) || 1)));
+    const cibleId = reponseCible ? reponseCible.id : null;
+    const blob = vocalBlob;
+    const typeEnvoi = typeBaseAudio(blob.type);
+    const chemin = uid + "/messages/" + identifiantAleatoire() + "." + extensionAudio(blob.type);
+
+    vocalEtat = "envoi";
+    const jetonEnvoi = ++vocalJeton;
+    const bouton = $("btn-vocal-envoyer");
+    bouton.disabled = true;
+    bouton.textContent = "Envoi…";
+    $("chat-vocal-info").textContent = "Envoi du vocal…";
+
+    let fichierEnvoye = false;
+    try {
+      const { error: erreurEnvoi } = await supabase.storage.from("vocaux").upload(chemin, blob, {
+        contentType: typeEnvoi,
+        upsert: false
+      });
+      if (erreurEnvoi) throw erreurEnvoi;
+      fichierEnvoye = true;
+
+      // Déconnecté ou conversation changée pendant l'envoi du fichier : on retire le fichier orphelin.
+      if (!utilisateurCourant || utilisateurCourant.id !== uid || !chatActif ||
+          chatActif.conversationId !== conversationId) {
+        try {
+          await supabase.storage.from("vocaux").remove([chemin]);
+        } catch (erreurNettoyage) {
+          // Nettoyage non bloquant.
+        }
+        return;
+      }
+
+      const { data: donneesUrl } = supabase.storage.from("vocaux").getPublicUrl(chemin);
+      const mediaUrl = donneesUrl && donneesUrl.publicUrl ? donneesUrl.publicUrl : "";
+      if (!mediaUrl) throw new Error("VOCAL_INVALIDE");
+
+      const params = { p_media_url: mediaUrl, p_duree: duree, p_repond_a_id: cibleId };
+      if (conversation.type === "prive") {
+        params.p_destinataire_id = conversation.amiId;
+      }
+      const { data, error } = await supabase.rpc(
+        conversation.type === "prive" ? "envoyer_vocal_prive" : "envoyer_vocal_groupe",
+        params
+      );
+      if (error) throw error;
+
+      if (!utilisateurCourant || utilisateurCourant.id !== uid || !chatActif ||
+          chatActif.conversationId !== conversationId) {
+        return;
+      }
+      reponseCible = null;
+      majBarreReponse();
+      if (data && data.id && !messagesChat.some((m) => String(m.id) === String(data.id))) {
+        messagesChat.push(data);
+      }
+      afficherMessages(true);
+      majSelectionBulle();
+      // La liste des conversations (aperçu, heure) et le badge se mettent à jour.
+      chargerConversations(true);
+      if (jetonEnvoi === vocalJeton) arreterVocalEtReinitialiser();
+    } catch (erreur) {
+      if (fichierEnvoye) {
+        try {
+          await supabase.storage.from("vocaux").remove([chemin]);
+        } catch (erreurNettoyage) {
+          // Nettoyage non bloquant.
+        }
+      }
+      if (!utilisateurCourant || utilisateurCourant.id !== uid || !chatActif ||
+          chatActif.conversationId !== conversationId) {
+        return;
+      }
+      // Conversation quittée puis rouverte pendant l'envoi : l'état du vocal a déjà été remis à zéro.
+      if (jetonEnvoi !== vocalJeton) return;
+      // Le vocal reste prêt : on peut réécouter et réessayer l'envoi.
+      vocalEtat = "pret";
+      bouton.disabled = false;
+      bouton.textContent = "Envoyer";
+      bouton.setAttribute("aria-label", "Envoyer le message vocal");
+      const info = $("chat-vocal-info");
+      if (info) info.textContent = "L'envoi a échoué. Tu peux réessayer.";
+      afficherMessage(message, messageErreurChat(erreur), "erreur");
+      if (erreur && String(erreur.message || "").indexOf("MESSAGE_CIBLE_INTROUVABLE") !== -1) {
+        reponseCible = null;
+        majBarreReponse();
+        majSelectionBulle();
+      }
+    }
+  }
+
+  // --- Écouteurs des messages vocaux ---
+  $("btn-enregistrer-vocal").addEventListener("click", () => {
+    if (!utilisateurCourant || !chatActif) return;
+    if (vocalEtat === "demande" || vocalEtat === "enregistrement" || vocalEtat === "envoi") return;
+    demarrerVocal();
+  });
+
+  $("btn-vocal-envoyer").addEventListener("click", () => {
+    if (vocalEtat === "enregistrement") {
+      arreterEnregistrementVocal();
+    } else if (vocalEtat === "pret") {
+      envoyerVocal();
+    }
+  });
+
+  $("btn-vocal-annuler").addEventListener("click", () => {
+    if (vocalEtat === "envoi") return;
+    arreterVocalEtReinitialiser();
+    viderMessage($("msg-chat"));
+    if (!$("chat-saisie").disabled) $("chat-saisie").focus();
+  });
+
+  $("chat-vocal-audio").addEventListener("play", () => {
+    pauseTousLesVocaux(null);
   });
 
   // =====================================================================
@@ -3905,6 +4562,12 @@
   let focusAvantReponseStory = null;
   const marquagesStoriesEnCours = new Set();
 
+  // Liste des personnes qui ont vu une de mes stories
+  let storyVuesOuverte = false;
+  let storyVuesStoryId = null;
+  let focusAvantVues = null;
+  let jetonVuesStory = 0;
+
   // --- Petits utilitaires ---
   function monPseudo() {
     if (!utilisateurCourant) return "";
@@ -3980,6 +4643,7 @@
     desarmerSuppressionCarte();
     fermerDialogueCreationStory(true);
     fermerStoryPleinEcran(false);
+    fermerVuesStory(false);
     fermerDialogueReponseStory(false);
     reinitialiserReponseStory();
     maStory = null;
@@ -4819,6 +5483,7 @@
     storyOuverte = false;
     arreterProgression();
     masquerMenuStory();
+    fermerVuesStory(false);
     storyListe = [];
     storyIndex = 0;
     appuiDebut = 0;
@@ -4902,9 +5567,10 @@
       prechargement.src = suivante.media_url;
     }
 
-    // ⋮ (supprimer) uniquement sur mes stories ; « Répondre » uniquement sur celles des amis.
+    // ⋮ (supprimer) et 👁 Vues uniquement sur mes stories ; « Répondre » uniquement sur celles des amis.
     $("btn-menu-story").classList.toggle("cache", !estMienne);
     $("btn-repondre-story").classList.toggle("cache", estMienne);
+    majBoutonVuesStory(story);
 
     // Une story d'ami est enregistrée comme vue dès qu'elle s'affiche (une seule fois côté serveur).
     if (!estMienne) {
@@ -5172,7 +5838,7 @@
   });
 
   document.addEventListener("keydown", (evenement) => {
-    if (!storyOuverte) return;
+    if (!storyOuverte || storyVuesOuverte) return;
     if (evenement.key === "Escape") {
       evenement.preventDefault();
       if (menuStoryOuvert) {
@@ -5189,6 +5855,146 @@
       evenement.preventDefault();
       storySuivante();
     }
+  });
+
+  // =====================================================================
+  // VUES D'UNE STORY (auteur uniquement, via la fonction vues_story)
+  // =====================================================================
+
+  // Affiche (ou cache) le bouton « 👁 N » sur mes stories et met son compteur à jour.
+  function majBoutonVuesStory(story) {
+    const bouton = $("btn-vues-story");
+    if (!bouton) return;
+    const estMienne = !!(story && story.est_mienne);
+    bouton.classList.toggle("cache", !estMienne);
+    if (!estMienne) return;
+    const nb = Math.max(0, Number(story.nb_vues) || 0);
+    $("story-vues-compteur").textContent = String(nb);
+    bouton.setAttribute(
+      "aria-label",
+      nb === 0
+        ? "Voir qui a vu cette story (aucune vue)"
+        : "Voir qui a vu cette story (" + nb + (nb > 1 ? " vues)" : " vue)")
+    );
+  }
+
+  // Ferme la liste des vues ; reprend la story si elle était en pause pour ça.
+  function fermerVuesStory(rendreFocus) {
+    if (!storyVuesOuverte) return;
+    storyVuesOuverte = false;
+    jetonVuesStory += 1;
+    const dialogue = $("story-vues-dialogue");
+    if (dialogue) dialogue.classList.add("cache");
+    $("story-vues-liste").replaceChildren();
+    viderMessage($("story-vues-message"));
+    $("story-vues-nombre").textContent = "";
+    $("story-vues-vide").classList.add("cache");
+    storyVuesStoryId = null;
+    const retour = focusAvantVues;
+    focusAvantVues = null;
+    if (rendreFocus !== false && retour && document.contains(retour) && typeof retour.focus === "function") {
+      try {
+        retour.focus({ preventScroll: true });
+      } catch (erreur) {
+        // Rien à faire : le focus reste où il est.
+      }
+    }
+    // La story affichée était en pause pendant la consultation des vues : on la relance.
+    if (storyOuverte && !menuStoryOuvert && !reponseStory && !dialogueCreationStory) {
+      reprendreProgression();
+    }
+  }
+
+  // Ouvre la liste des personnes qui ont vu une story (la mienne uniquement).
+  async function ouvrirVuesStory(storyId, options) {
+    const opts = options || {};
+    if (!utilisateurCourant || !storyId) return;
+    if (!storyVuesOuverte) {
+      storyVuesOuverte = true;
+      const actif = document.activeElement;
+      focusAvantVues = opts.focusRetour || (actif && actif !== document.body ? actif : null);
+      if (storyOuverte) mettreEnPause();
+    }
+    storyVuesStoryId = storyId;
+    const uid = utilisateurCourant.id;
+    const jeton = ++jetonVuesStory;
+    const dialogue = $("story-vues-dialogue");
+    dialogue.classList.remove("cache");
+    $("story-vues-liste").replaceChildren();
+    $("story-vues-vide").classList.add("cache");
+    $("story-vues-nombre").textContent = "";
+    afficherMessage($("story-vues-message"), "Chargement des vues…", "");
+    const boutonFermer = $("btn-fermer-story-vues");
+    if (boutonFermer) boutonFermer.focus({ preventScroll: true });
+
+    try {
+      const data = await appelAmis("vues_story", { p_story_id: storyId });
+      if (jeton !== jetonVuesStory || !storyVuesOuverte || !utilisateurCourant ||
+          utilisateurCourant.id !== uid) return;
+      const vues = data && Array.isArray(data.vues) ? data.vues : [];
+      const nb = data && typeof data.nb_vues === "number" ? data.nb_vues : vues.length;
+      viderMessage($("story-vues-message"));
+      $("story-vues-nombre").textContent = nb === 0
+        ? "Aucune vue pour l'instant"
+        : nb + (nb > 1 ? " personnes ont vu cette story" : " personne a vu cette story");
+      // Le compteur de la visionneuse reste juste même si la story est encore à l'écran.
+      if (storyOuverte && storyListe[storyIndex] && String(storyListe[storyIndex].id) === String(storyId)) {
+        storyListe[storyIndex].nb_vues = nb;
+        majBoutonVuesStory(storyListe[storyIndex]);
+      }
+      if (vues.length === 0) {
+        $("story-vues-vide").classList.remove("cache");
+        return;
+      }
+      const liste = $("story-vues-liste");
+      vues.forEach((vue) => {
+        const ligne = document.createElement("li");
+        ligne.className = "story-vues-ligne";
+        const avatar = creerAvatarAmis(vue.pseudo || "?", vue.avatar_url || "");
+        avatar.classList.add("story-vues-avatar");
+        const textes = document.createElement("span");
+        textes.className = "story-vues-textes";
+        const pseudo = document.createElement("span");
+        pseudo.className = "story-vues-pseudo";
+        pseudo.textContent = "@" + (vue.pseudo || "?");
+        const quand = document.createElement("span");
+        quand.className = "story-vues-quand";
+        quand.textContent = "Vu le " + (formaterDateHeureFr(vue.vue_le) || "—");
+        textes.appendChild(pseudo);
+        textes.appendChild(quand);
+        ligne.appendChild(avatar);
+        ligne.appendChild(textes);
+        liste.appendChild(ligne);
+      });
+    } catch (erreur) {
+      if (jeton !== jetonVuesStory || !storyVuesOuverte || !utilisateurCourant ||
+          utilisateurCourant.id !== uid) return;
+      const texte = erreur && erreur.message ? erreur.message : "";
+      if (texte.indexOf("STORY_INTROUVABLE") !== -1) {
+        afficherMessage($("story-vues-message"), "Cette story n'est plus disponible.", "erreur");
+      } else if (texte.indexOf("NON_CONNECTE") !== -1) {
+        afficherMessage($("story-vues-message"), "Ta session a expiré. Reconnecte-toi.", "erreur");
+      } else {
+        afficherMessage(
+          $("story-vues-message"),
+          "Impossible de charger les vues. Vérifie ta connexion et réessaie.",
+          "erreur"
+        );
+      }
+    }
+  }
+
+  $("btn-vues-story").addEventListener("click", () => {
+    if (!storyOuverte) return;
+    const story = storyListe[storyIndex];
+    if (!story || !story.est_mienne) return;
+    masquerMenuStory();
+    ouvrirVuesStory(story.id, { focusRetour: $("btn-vues-story") });
+  });
+
+  $("btn-fermer-story-vues").addEventListener("click", () => fermerVuesStory(true));
+  $("story-vues-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("story-vues-dialogue")) fermerVuesStory(true);
   });
 
   // =====================================================================
@@ -5346,6 +6152,326 @@
   }
 
   // =====================================================================
+  // NOTIFICATIONS INTERNES (messages, vocaux, vues de story)
+  // =====================================================================
+
+  function notificationsVides() {
+    return { non_lues: 0, notifications: [] };
+  }
+
+  // Date et heure au format français : "29/12/2026 à 14:35".
+  function formaterDateHeureFr(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    return deuxChiffres(date.getDate()) + "/" + deuxChiffres(date.getMonth() + 1) + "/" +
+      date.getFullYear() + " à " + deuxChiffres(date.getHours()) + ":" + deuxChiffres(date.getMinutes());
+  }
+
+  // Texte court "il y a …" pour la liste des notifications.
+  function formaterQuandNotification(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    const ecart = Math.max(0, Date.now() - date.getTime());
+    if (ecart < 60000) return "à l'instant";
+    if (ecart < 3600000) return "il y a " + Math.floor(ecart / 60000) + " min";
+    if (ecart < 86400000) return "il y a " + Math.floor(ecart / 3600000) + " h";
+    return "le " + formaterDateHeureFr(iso);
+  }
+
+  function texteNotification(notif) {
+    if (!notif) return "";
+    const pseudo = "@" + (notif.pseudo || "?");
+    if (notif.type === "vocal") return "🎤 " + pseudo + " t'a envoyé un message vocal";
+    if (notif.type === "vue_story") return "👁 " + pseudo + " a vu ta story";
+    return "💬 " + pseudo + " t'a envoyé un message";
+  }
+
+  // Pastille de l'en-tête : nombre de notifications non lues.
+  function majBadgeNotifications() {
+    const badge = $("notifs-badge");
+    const bouton = $("btn-notifications");
+    if (!badge || !bouton) return;
+    const total = Math.max(0, Number(notifications && notifications.non_lues) || 0);
+    if (total > 0) {
+      badge.textContent = total > 99 ? "99+" : String(total);
+      badge.classList.remove("cache");
+      bouton.classList.add("a-des-notifs");
+      bouton.setAttribute("aria-label", "Notifications, " + total + (total > 1 ? " non lues" : " non lue"));
+    } else {
+      badge.textContent = "";
+      badge.classList.add("cache");
+      bouton.classList.remove("a-des-notifs");
+      bouton.setAttribute("aria-label", "Notifications");
+    }
+  }
+
+  function afficherListeNotifications() {
+    const liste = $("notifs-liste");
+    const vide = $("notifs-vide");
+    if (!liste || !vide) return;
+    liste.replaceChildren();
+    const elements = notifications && Array.isArray(notifications.notifications)
+      ? notifications.notifications
+      : [];
+    if (!notificationsChargees || elements.length === 0) {
+      vide.classList.toggle("cache", !notificationsChargees);
+      return;
+    }
+    vide.classList.add("cache");
+    elements.forEach((notif) => {
+      const ligne = document.createElement("li");
+      ligne.className = "notifs-item";
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "notif-ligne notif-" + (notif.type || "message") + (notif.lu ? "" : " non-lue");
+      bouton.dataset.notifId = notif.id;
+      bouton.dataset.notifType = notif.type || "message";
+      const avatar = creerAvatarAmis(notif.pseudo || "?", notif.avatar_url || "");
+      avatar.classList.add("notif-avatar");
+      const textes = document.createElement("span");
+      textes.className = "notif-textes";
+      const texte = document.createElement("span");
+      texte.className = "notif-texte";
+      texte.textContent = texteNotification(notif);
+      const quand = document.createElement("span");
+      quand.className = "notif-quand";
+      quand.textContent = formaterQuandNotification(notif.cree_le);
+      textes.appendChild(texte);
+      textes.appendChild(quand);
+      bouton.appendChild(avatar);
+      bouton.appendChild(textes);
+      if (!notif.lu) {
+        const point = document.createElement("span");
+        point.className = "notif-point";
+        point.setAttribute("aria-hidden", "true");
+        bouton.appendChild(point);
+      }
+      ligne.appendChild(bouton);
+      liste.appendChild(ligne);
+    });
+  }
+
+  async function chargerNotifications(silencieux) {
+    if (!utilisateurCourant) return;
+    const uid = utilisateurCourant.id;
+    const jeton = ++jetonNotifications;
+    try {
+      const data = await appelAmis("mes_notifications", { p_limite: 30 });
+      if (jeton !== jetonNotifications || !utilisateurCourant || utilisateurCourant.id !== uid) return;
+      notifications = {
+        non_lues: Math.max(0, Number(data && data.non_lues) || 0),
+        notifications: data && Array.isArray(data.notifications) ? data.notifications : []
+      };
+      notificationsChargees = true;
+      majBadgeNotifications();
+      if (notifsOuvert) {
+        if (notifications.non_lues === 0 && !$("notifs-message").textContent) {
+          viderMessage($("notifs-message"));
+        }
+        afficherListeNotifications();
+      }
+      // La conversation ouverte est en train d'être lue : ses notifications le sont aussi.
+      if (!notifsOuvert && chatActif && chatActif.conversationId && notifications.non_lues > 0 &&
+          notifications.notifications.some((n) => !n.lu && n.conversation_id === chatActif.conversationId)) {
+        marquerNotificationsLues(chatActif.conversationId);
+      }
+    } catch (erreur) {
+      if (jeton !== jetonNotifications || !utilisateurCourant || utilisateurCourant.id !== uid) return;
+      if (notifsOuvert && !silencieux) {
+        afficherMessage(
+          $("notifs-message"),
+          "Impossible de charger les notifications. Vérifie ta connexion et réessaie.",
+          "erreur"
+        );
+        afficherListeNotifications();
+      }
+    }
+  }
+
+  // Marque mes notifications comme lues (toutes, ou celles d'une seule conversation).
+  async function marquerNotificationsLues(conversationId) {
+    if (!utilisateurCourant) return;
+    const uid = utilisateurCourant.id;
+    const cible = conversationId || null;
+    const elements = notifications && Array.isArray(notifications.notifications)
+      ? notifications.notifications
+      : [];
+    if (cible === null) {
+      elements.forEach((n) => { n.lu = true; });
+      if (notifications) notifications.non_lues = 0;
+    } else {
+      let retirees = 0;
+      elements.forEach((n) => {
+        if (!n.lu && n.conversation_id === cible) {
+          n.lu = true;
+          retirees += 1;
+        }
+      });
+      if (notifications) notifications.non_lues = Math.max(0, (Number(notifications.non_lues) || 0) - retirees);
+    }
+    majBadgeNotifications();
+    try {
+      const { error } = await supabase.rpc("marquer_notifications_lues", { p_conversation_id: cible });
+      if (error) throw error;
+    } catch (erreur) {
+      // Non bloquant : on recharge pour retrouver le bon état.
+      if (utilisateurCourant && utilisateurCourant.id === uid) {
+        chargerNotifications(true);
+      }
+    }
+  }
+
+  function ouvrirNotifications() {
+    if (!utilisateurCourant || notifsOuvert) return;
+    notifsOuvert = true;
+    const actif = document.activeElement;
+    focusAvantNotifs = actif && actif !== document.body ? actif : null;
+    viderMessage($("notifs-message"));
+    $("notifs-dialogue").classList.remove("cache");
+    afficherListeNotifications();
+    const boutonFermer = $("btn-fermer-notifs");
+    if (boutonFermer) boutonFermer.focus({ preventScroll: true });
+    // On récupère la liste fraîche, puis on marque tout comme lu (la pastille disparaît).
+    chargerNotifications(false).finally(() => {
+      if (!notifsOuvert || !utilisateurCourant) return;
+      if (notifications.non_lues > 0 || notifications.notifications.some((n) => !n.lu)) {
+        marquerNotificationsLues(null).then(() => {
+          if (notifsOuvert) afficherListeNotifications();
+        });
+      }
+    });
+  }
+
+  function fermerNotifications(rendreFocus) {
+    if (!notifsOuvert) return;
+    notifsOuvert = false;
+    $("notifs-dialogue").classList.add("cache");
+    viderMessage($("notifs-message"));
+    $("notifs-liste").replaceChildren();
+    const retour = focusAvantNotifs || $("btn-notifications");
+    focusAvantNotifs = null;
+    if (rendreFocus !== false && retour && document.contains(retour) && typeof retour.focus === "function") {
+      try {
+        retour.focus({ preventScroll: true });
+      } catch (erreur) {
+        // Rien à faire : le focus reste où il est.
+      }
+    }
+  }
+
+  function desabonnerNotificationsTempsReel() {
+    clearTimeout(minuteurNotificationsTempsReel);
+    minuteurNotificationsTempsReel = null;
+    if (canalNotifications) {
+      try {
+        supabase.removeChannel(canalNotifications);
+      } catch (erreur) {
+        // Le canal est déjà fermé.
+      }
+      canalNotifications = null;
+    }
+  }
+
+  function abonnerNotificationsTempsReel() {
+    desabonnerNotificationsTempsReel();
+    if (!utilisateurCourant) return;
+    const uid = utilisateurCourant.id;
+    try {
+      canalNotifications = supabase
+        .channel("notifications-" + uid)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "notifications", filter: "user_id=eq." + uid },
+          () => {
+            if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+            clearTimeout(minuteurNotificationsTempsReel);
+            minuteurNotificationsTempsReel = setTimeout(() => {
+              minuteurNotificationsTempsReel = null;
+              if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
+              chargerNotifications(true).then(() => {
+                if (notifsOuvert && utilisateurCourant && utilisateurCourant.id === uid &&
+                    notifications.non_lues > 0) {
+                  marquerNotificationsLues(null).then(() => {
+                    if (notifsOuvert) afficherListeNotifications();
+                  });
+                }
+              });
+            }, 250);
+          }
+        )
+        .subscribe();
+    } catch (erreur) {
+      canalNotifications = null;
+    }
+  }
+
+  function reinitialiserNotifications() {
+    jetonNotifications += 1;
+    desabonnerNotificationsTempsReel();
+    if (notifsOuvert) {
+      notifsOuvert = false;
+      $("notifs-dialogue").classList.add("cache");
+      viderMessage($("notifs-message"));
+      $("notifs-liste").replaceChildren();
+    }
+    focusAvantNotifs = null;
+    notifications = notificationsVides();
+    notificationsChargees = false;
+    majBadgeNotifications();
+  }
+
+  // Action au clic sur une notification : ouvrir la conversation ou la liste des vues.
+  function ouvrirNotification(notif) {
+    if (!notif || !utilisateurCourant) return;
+    if (notif.type === "vue_story") {
+      if (!notif.story_id) return;
+      fermerNotifications(false);
+      ouvrirVuesStory(notif.story_id, { focusRetour: $("btn-notifications") });
+      return;
+    }
+    fermerNotifications(false);
+    if (notif.group_id) {
+      ouvrirDiscussionGroupe(notif.group_id);
+    } else if (notif.acteur_id) {
+      ouvrirDiscussionPrivee(notif.acteur_id);
+    }
+  }
+
+  // --- Écouteurs des notifications ---
+  $("btn-notifications").addEventListener("click", () => {
+    if (notifsOuvert) {
+      fermerNotifications(true);
+    } else {
+      ouvrirNotifications();
+    }
+  });
+
+  $("btn-fermer-notifs").addEventListener("click", () => fermerNotifications(true));
+
+  $("notifs-dialogue").addEventListener("click", (evenement) => {
+    if (evenement.target === $("notifs-dialogue")) fermerNotifications(true);
+  });
+
+  $("notifs-liste").addEventListener("click", (evenement) => {
+    const bouton = evenement.target.closest(".notif-ligne");
+    if (!bouton) return;
+    const notif = (notifications.notifications || [])
+      .find((n) => String(n.id) === String(bouton.dataset.notifId));
+    if (notif) ouvrirNotification(notif);
+  });
+
+  document.addEventListener("keydown", (evenement) => {
+    if (evenement.key !== "Escape") return;
+    if (notifsOuvert) {
+      evenement.preventDefault();
+      fermerNotifications(true);
+    } else if (storyVuesOuverte) {
+      evenement.preventDefault();
+      fermerVuesStory(true);
+    }
+  });
+
+  // =====================================================================
   // SESSION
   // =====================================================================
 
@@ -5368,10 +6494,13 @@
         reinitialiserAmis();
         reinitialiserStories();
         reinitialiserMessagerie();
+        reinitialiserNotifications();
         abonnerAmis();
         abonnerMessagesTempsReel();
+        abonnerNotificationsTempsReel();
         // La pastille de non-lus de l'onglet Messages est utile depuis n'importe quel onglet.
         chargerConversations(true);
+        chargerNotifications(true);
       }
       // Rouvre le dernier onglet utilisé, sinon Messages.
       choisirOnglet(lireOngletMemoire() || ONGLET_DEFAUT);
@@ -5384,6 +6513,7 @@
       etatFlamme = null;
       desabonnerFlamme();
       reinitialiserMessagerie();
+      reinitialiserNotifications();
       reinitialiserMascotte();
       reinitialiserProfil();
       reinitialiserStories();

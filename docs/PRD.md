@@ -57,15 +57,20 @@ et des **Groupes Flamme** de 4 personnes qui font évoluer un **dragon** commun 
 | 8 | Amis : recherche, demandes, accepter / refuser / annuler, liste, suggestions (amis en commun), retirer | **Bêta** |
 | 9 | Bloquer / signaler | **Bêta** |
 | 10 | Stories : texte + photo, amis seulement, 24 h, vues, suppression par l'auteur, réponse privée | **Bêta** (sans vidéo) |
-| 11 | Messages privés à deux : texte + emoji | **Bêta** (sans vocal, sticker, photo, vidéo) |
+| 11 | Messages privés à deux : texte + emoji | **Bêta** (sans sticker, photo, vidéo) |
 | 12 | Expiration 24 h des messages (privés + Groupe Flamme) | **Bêta** |
 | 13 | Notifications internes simples (pastilles, rappel de flamme dans l'app) | **Bêta** |
 | 14 | Ajustements onglet Flamme : états des membres, groupe incomplet, niveau simple | **Bêta** |
 | 15 | Installation de l'app (PWA) : manifeste, icônes, service worker, invitation à installer à l'entrée | **Bêta** (ajout validé le 28/12/2026) |
+| 16 | **Messages vocaux** (60 s max, 2 Mo max, privés + groupe, citation, nettoyage 24 h) | **Bêta** (ajout validé le 29/12/2026) |
+| 17 | **Vues de story** (auteur uniquement : liste + horodatage, pause progression) | **Bêta** (ajout validé le 29/12/2026) |
+| 18 | **Notifications internes complètes** (message, vocal, vue_story, temps réel, marquage lu, nettoyage 7 j) | **Bêta** (ajout validé le 29/12/2026) |
 
-**Hors bêta — repoussé en V2 (voir `BACKLOG.md`)** : vocaux, vidéos, stickers, photos et vidéos dans les
+**Hors bêta — repoussé en V2 (voir `BACKLOG.md`)** : vidéos, stickers, photos et vidéos dans les
 messages, récompenses et badges, classement, appels audio / vidéo, notifications push, présence en ligne,
 accusés de lecture, thèmes, tags de profil étendus, récupération de compte.
+
+**Ajoutés le 29/12/2026 (validé par l'utilisateur)** : messages vocaux (60 s max, 2 Mo max, privés + groupe), vues de story (auteur uniquement), notifications internes (message, vocal, vue_story) — implémentés ensemble sur branche `vocal-vues-notifications`.
 
 **Maquettes du cahier des charges** : on suit le **texte**, avec l'ajout validé de l'onglet **Stories**
 (25/12/2026). Les maquettes servent d'inspiration pour le style ; on ignore ce qu'elles montrent en plus
@@ -186,9 +191,12 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | Retirer un membre / quitter le groupe | créateur seul peut retirer un autre membre ; tout membre peut partir ; départ du créateur = rôle transmis au plus ancien membre restant ; dernier membre = groupe supprimé | ✅ confirmé (27/12/2026) |
 | Installation de l'application | PWA installable (manifeste, icônes, service worker) ; fenêtre « Installer Flamme » à l'entrée (Installer / Plus tard) ; iPhone : Partager → « Sur l'écran d'accueil » ; report de 24 h après « Plus tard » | ✅ confirmé (28/12/2026) |
 | Expiration 24 h du chat du Groupe Flamme | oui, comme les messages privés | ✅ confirmé (23/12/2026, « suppression automatique de partout après 24 h ») |
-| Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 | validé (version bêta) |
+| Vocaux, vidéos, stickers, récompenses, notifications push | hors bêta → V2 (sauf vocaux ajoutés le 29/12) | validé (version bêta) |
 | Maquettes | 5 onglets (Stories validé le 25/12/2026, onglet Flamme validé le 27/12/2026) ; pas d'appels, pas de classement, pas de publications | validé |
 | Affichage des stories | Anneau d'avatar divisé en autant de segments que de stories (coloré = non vue, gris = vue) ; contenu visible seulement au clic dans la visionneuse ; légende d'une photo en bas | ✅ confirmé (27/12/2026) |
+| Messages vocaux | 60 s max, 2 Mo max, bucket `vocaux`, privés + groupe, citation « 🎤 Message vocal », nettoyage 24 h | ✅ confirmé (29/12/2026) |
+| Vues de story | Auteur uniquement, modal avec liste (avatar, pseudo, « Vu le jj/mm/aaaa à HH:MM »), pause progression | ✅ confirmé (29/12/2026) |
+| Notifications internes | Types message/vocal/vue_story, cloche+badge, panneau, temps réel, marquage lu (panneau + conversation), nettoyage 7 j | ✅ confirmé (29/12/2026) |
 
 ## 8. Critères d'acceptation (bêta)
 
@@ -210,6 +218,9 @@ du texte (appels, classement, onglet Publications) et leurs chiffres inventés.
 | A14 | Le créateur peut retirer un autre membre, tout membre peut quitter le groupe ; le départ du créateur transmet le rôle et le départ du dernier membre supprime le groupe et son chat (vérifié côté serveur). |
 | A15 | L'anneau d'avatar d'un ami comporte un segment par story active ; une story photo affiche sa légende en bas. |
 | A16 | L'app est installable (manifeste, icônes, service worker) et, à l'entrée, propose de l'installer ; « Plus tard » reporte l'invite de 24 h et l'installation ne bloque jamais l'app. |
+| A17 | On peut enregistrer, écouter, annuler et envoyer un vocal (max 60 s, 2 Mo) en privé et en groupe ; citation « 🎤 Message vocal » ; nettoyage 24 h. |
+| A18 | L'auteur d'une story voit « 👁 N », ouvre la liste des vues (avatar, pseudo, date/heure) ; progression en pause ; non-auteur ne voit rien. |
+| A19 | Cloche + badge + panneau notifications (message, vocal, vue_story), temps réel, clic → conversation ou vues, lu à l'ouverture, nettoyage 7 j. |
 
 ## 9. Stack et contraintes
 
