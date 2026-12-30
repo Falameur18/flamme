@@ -11,7 +11,7 @@ planifiée dans une version.
 
 | Idée | Proposée par | Date | Note |
 |---|---|---|---|
-| Vocaux dans les messages (maintenir pour enregistrer, pause, annuler) | Cahier des charges | 23/12/2026 | Hors bêta — V2 (micro, stockage, durée max à fixer) |
+| ~~Vocaux dans les messages (maintenir pour enregistrer, pause, annuler)~~ | Cahier des charges | 23/12/2026 | **Fait le 29/12/2026** (bucket `vocaux`, 60 s max, 2 Mo max, privé + groupe, citation, nettoyage 24 h) |
 | Vidéos courtes (stories et messages) | Cahier des charges | 23/12/2026 | Hors bêta — V2 (stockage 1 Go limité, poids et durée max à fixer) |
 | Photos et vidéos dans les messages | Cahier des charges | 23/12/2026 | Hors bêta — V2 |
 | Stickers et réactions enrichies | Cahier des charges | 23/12/2026 | Hors bêta — V2 |
