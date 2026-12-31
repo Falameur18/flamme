@@ -4665,6 +4665,258 @@ body.stories-ouvert .onglet:focus-visible {
   border: 1px solid rgba(255, 110, 140, 0.45);
 }
 
+/* --- Aperçu et éditeur de la photo de story (style visionneuse) --- */
+.story-apercu {
+  position: relative;
+  width: min(100%, 216px);
+  aspect-ratio: 9 / 16;
+  margin: 4px auto 12px;
+  padding: 44px 10px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #1a0a2e 0%, #0a051a 55%, #05020c 100%);
+  border: 1px solid rgba(165, 130, 255, 0.35);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+.story-apercu-barres {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  height: 3px;
+}
+
+.story-apercu-barres span {
+  flex: 1;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.story-apercu-barres span::after {
+  content: "";
+  display: block;
+  width: 66%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff7a1a, #ffc53d);
+}
+
+.story-apercu-entete {
+  position: absolute;
+  top: 20px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.story-apercu-avatar {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1.5px solid #ff7a1a;
+  background: linear-gradient(160deg, #3a1f78, #1b0d3a);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.story-apercu-nom {
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.story-apercu-heure {
+  margin-left: auto;
+  flex: none;
+  font-weight: 600;
+  color: #b7a6e6;
+}
+
+.story-apercu-cadre {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.story-apercu-canvas {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.story-apercu-canvas:active {
+  cursor: grabbing;
+}
+
+.story-apercu-legende {
+  flex: none;
+  margin: 0;
+  max-height: 2.6em;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.story-outils {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(12, 6, 28, 0.55);
+  border: 1px solid rgba(165, 130, 255, 0.22);
+}
+
+.story-outils-aide {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #b7a6e6;
+}
+
+.story-outils-rangee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.story-outils-label {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d7c9ff;
+}
+
+.story-zoom {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: #ff9a3c;
+}
+
+.story-outils-valeur {
+  flex: none;
+  min-width: 38px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.story-outils-boutons {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.story-outil-btn {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1.5px solid rgba(165, 130, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4eeff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.story-outil-btn:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.story-outil-btn.actif {
+  border-color: #ff9a3c;
+  background: rgba(255, 122, 26, 0.2);
+  color: #ffffff;
+}
+
+.story-outil-btn-danger {
+  border-color: rgba(255, 120, 145, 0.4);
+  color: #ffd7de;
+}
+
+.story-filtres {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.story-filtres::-webkit-scrollbar {
+  display: none;
+}
+
+.story-filtre-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1.5px solid rgba(165, 130, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e7dcff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.story-filtre-btn.actif {
+  border-color: #ff9a3c;
+  background: linear-gradient(135deg, rgba(122, 63, 242, 0.55), rgba(255, 122, 26, 0.4));
+  color: #ffffff;
+}
+
+.story-outil-btn:focus-visible,
+.story-filtre-btn:focus-visible {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
 /* ============================================================
    MESSAGERIE (bêta, étape 6) : onglet Messages, bulles cliquables,
    réponse à un message / à une story
@@ -7403,28 +7655,35 @@ body.install-ouverte {
   cursor: default;
 }
 
+/* Onde du vocal : barres verticales dont la hauteur suit le son enregistré. */
 .chat-vocal-piste {
-  position: relative;
-  display: block;
-  width: 86px;
-  max-width: 32vw;
-  height: 5px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 118px;
+  max-width: 34vw;
+  min-width: 0;
+  height: 26px;
+  padding: 2px 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chat-vocal-barre {
+  flex: 1 1 0;
+  min-width: 1px;
+  height: 20%;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.28);
-  overflow: hidden;
+  background: rgba(255, 255, 255, 0.45);
+  transition: height 0.16s ease, background-color 0.12s linear;
 }
 
-.chat-ligne.autre .chat-vocal-piste {
-  background: rgba(165, 130, 255, 0.26);
+.chat-ligne.autre .chat-vocal-barre {
+  background: rgba(190, 165, 255, 0.45);
 }
 
-.chat-vocal-remplissage {
-  display: block;
-  width: 0;
-  height: 100%;
-  border-radius: inherit;
+.chat-vocal-barre.remplie {
   background: #ffc53d;
-  transition: width 0.12s linear;
 }
 
 .chat-vocal-duree {
@@ -7603,8 +7862,19 @@ body.install-ouverte {
   white-space: nowrap;
 }
 
-.chat-vocal-audio {
+.chat-vocal-onde {
   order: 4;
+  flex: 1 1 100%;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.chat-vocal-audio {
+  order: 5;
   flex: 1 1 100%;
   width: 100%;
   min-width: 0;

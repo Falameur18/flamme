@@ -97,6 +97,11 @@
   let vocalEtat = "inactif";         // "inactif" | "demande" | "enregistrement" | "pret" | "envoi"
   let vocalAnnule = false;
   let vocalJeton = 0;                // Ignore une demande de micro / un envoi d'une conversation déjà quittée
+  // Onde vocale : capture du volume en direct, cache des ondes par URL de vocal.
+  const NB_BARRES_VOCAL = 30;
+  let vocalOnde = { contexte: null, analyseur: null, source: null, minuteur: null, niveaux: [], tampon: [] };
+  const vocalOndesCache = Object.create(null); // url -> niveaux[] | Promise | false (échec)
+  let contexteDecodageAudio = null;
   // Notifications internes
   let notifications = { non_lues: 0, notifications: [] };
   let notificationsChargees = false;
@@ -2202,9 +2207,31 @@
         boutonLecture.textContent = "▶";
         const piste = document.createElement("span");
         piste.className = "chat-vocal-piste";
-        const remplissage = document.createElement("span");
-        remplissage.className = "chat-vocal-remplissage";
-        piste.appendChild(remplissage);
+        piste.title = "Touche l'onde pour te déplacer dans le vocal";
+        const barres = [];
+        for (let i = 0; i < NB_BARRES_VOCAL; i++) {
+          const barre = document.createElement("span");
+          barre.className = "chat-vocal-barre";
+          // Petite hauteur d'attente en attendant l'onde réelle du fichier audio.
+          barre.style.height = (18 + ((i * 7) % 5) * 4) + "%";
+          piste.appendChild(barre);
+          barres.push(barre);
+        }
+        const majBarresVocal = (ratio) => {
+          const part = Math.max(0, Math.min(1, Number(ratio) || 0));
+          barres.forEach((barre, i) => {
+            barre.classList.toggle("remplie", (i + 0.5) / barres.length <= part);
+          });
+        };
+        // Onde réelle : cache local tout de suite, sinon décodage du fichier audio.
+        const ondeDejaConnue = message.media_url ? vocalOndesCache[message.media_url] : null;
+        if (Array.isArray(ondeDejaConnue)) {
+          appliquerOndesBarres(barres, ondeDejaConnue);
+        } else if (message.media_url) {
+          chargerOndesVocal(message.media_url).then((niveaux) => {
+            if (niveaux && piste.isConnected) appliquerOndesBarres(barres, niveaux);
+          });
+        }
         const duree = document.createElement("span");
         duree.className = "chat-vocal-duree";
         duree.textContent = formaterDureeVocal(message.duree_sec);
@@ -2232,11 +2259,11 @@
             ? audio.duration
             : Number(message.duree_sec) || 0;
           const ecoule = audio.currentTime || 0;
-          remplissage.style.width = total > 0 ? Math.min(100, (ecoule / total) * 100) + "%" : "0%";
+          majBarresVocal(total > 0 ? ecoule / total : 0);
           if (total > 0) duree.textContent = formaterDureeVocal(ecoule) + " / " + formaterDureeVocal(total);
         });
         audio.addEventListener("ended", () => {
-          remplissage.style.width = "0%";
+          majBarresVocal(0);
           duree.textContent = formaterDureeVocal(message.duree_sec);
           boutonLecture.textContent = "▶";
           boutonLecture.setAttribute("aria-label", "Lire le message vocal");
@@ -2307,6 +2334,26 @@
   // Un clic sur une bulle (ou Entrée/Espace) la choisit comme message auquel répondre.
   // Pour un vocal, le bouton lecture/pause est indépendant du clic sur la bulle.
   $("chat-messages").addEventListener("click", (evenement) => {
+    // Toucher l'onde d'un vocal déplace la lecture à cet endroit.
+    const pisteVocale = evenement.target.closest(".chat-vocal-piste");
+    if (pisteVocale) {
+      const bulleVocale = pisteVocale.closest(".chat-bulle");
+      const audio = bulleVocale ? bulleVocale.querySelector("audio.chat-vocal-source") : null;
+      if (audio && isFinite(audio.duration) && audio.duration > 0) {
+        const rect = pisteVocale.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (evenement.clientX - rect.left) / (rect.width || 1)));
+        try {
+          audio.currentTime = ratio * audio.duration;
+        } catch (erreur) {
+          // Le navigateur n'accepte pas encore le déplacement : on garde la lecture simple.
+        }
+        if (audio.paused) {
+          const lecture = audio.play();
+          if (lecture && typeof lecture.catch === "function") lecture.catch(() => {});
+        }
+      }
+      return;
+    }
     const boutonLecture = evenement.target.closest(".chat-vocal-play");
     if (boutonLecture) {
       const bulleVocale = boutonLecture.closest(".chat-bulle");
@@ -2503,6 +2550,258 @@
     return "";
   }
 
+  // --- Onde vocale : transformation des niveaux en barres et dessin ---
+
+  // Rééchantillonne une liste de niveaux (0 à 1) pour obtenir exactement `nb` barres.
+  function redimensionnerOndes(niveaux, nb) {
+    const resultat = new Array(nb).fill(0);
+    if (!niveaux || !niveaux.length) return resultat;
+    for (let i = 0; i < nb; i++) {
+      const debut = Math.floor((i * niveaux.length) / nb);
+      const fin = Math.max(debut + 1, Math.floor(((i + 1) * niveaux.length) / nb));
+      let valeur = 0;
+      for (let j = debut; j < fin && j < niveaux.length; j++) {
+        if (niveaux[j] > valeur) valeur = niveaux[j];
+      }
+      resultat[i] = Math.max(0, Math.min(1, valeur));
+    }
+    return resultat;
+  }
+
+  // Dessine une onde symétrique (barres arrondies) dans un canvas.
+  // progression : null = tout dans la couleur principale ; 0 à 1 = partie écoutée en couleurActive.
+  function dessinerOndes(canvas, niveaux, options) {
+    if (!canvas) return;
+    const opts = options || {};
+    const rect = canvas.getBoundingClientRect();
+    const largeur = Math.max(40, Math.round(rect.width || 200));
+    const hauteur = Math.max(16, Math.round(rect.height || 34));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pxL = Math.round(largeur * dpr);
+    const pxH = Math.round(hauteur * dpr);
+    if (canvas.width !== pxL || canvas.height !== pxH) {
+      canvas.width = pxL;
+      canvas.height = pxH;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, largeur, hauteur);
+
+    const couleur = opts.couleur || "rgba(255,255,255,0.42)";
+    const couleurActive = opts.couleurActive || "#ffc53d";
+    const progression = typeof opts.progression === "number" ? opts.progression : null;
+    const barre = 3;
+    const espace = 2;
+    const nb = Math.max(6, Math.floor((largeur + espace) / (barre + espace)));
+    const niveauxBarres = redimensionnerOndes(niveaux || [], nb);
+    const largeurTotale = nb * barre + (nb - 1) * espace;
+    const departX = (largeur - largeurTotale) / 2;
+    const hauteurMax = hauteur - 4;
+    const centreY = hauteur / 2;
+
+    for (let i = 0; i < nb; i++) {
+      const niveau = Math.max(0.06, niveauxBarres[i]);
+      const h = Math.max(3, hauteurMax * (0.12 + 0.88 * niveau));
+      const x = departX + i * (barre + espace);
+      const y = centreY - h / 2;
+      const remplie = progression === null ? true : (i + 0.5) / nb <= progression;
+      ctx.fillStyle = remplie ? (progression === null ? couleur : couleurActive) : couleur;
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, y, barre, h, barre / 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, barre, h);
+      }
+    }
+  }
+
+  // Démarre l'écoute du micro pour dessiner l'onde en direct et garder les niveaux du vocal.
+  function demarrerCaptureOndeVocal(flux) {
+    arreterCaptureOndeVocal(true);
+    vocalOnde.niveaux = [];
+    vocalOnde.tampon = new Array(40).fill(0);
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx || !flux) return;
+      const contexte = new Ctx();
+      const source = contexte.createMediaStreamSource(flux);
+      const analyseur = contexte.createAnalyser();
+      analyseur.fftSize = 512;
+      analyseur.smoothingTimeConstant = 0.55;
+      // Gain à 0 : le micro est analysé sans être renvoyé dans les haut-parleurs.
+      const muet = contexte.createGain();
+      muet.gain.value = 0;
+      source.connect(analyseur);
+      analyseur.connect(muet);
+      muet.connect(contexte.destination);
+      vocalOnde.contexte = contexte;
+      vocalOnde.source = source;
+      vocalOnde.analyseur = analyseur;
+      if (contexte.state === "suspended" && typeof contexte.resume === "function") {
+        try {
+          const reprise = contexte.resume();
+          if (reprise && typeof reprise.catch === "function") reprise.catch(() => {});
+        } catch (erreur) {
+          // Le contexte reste utilisable pour l'analyse même suspendu sur certains navigateurs.
+        }
+      }
+      const donnees = new Uint8Array(analyseur.fftSize);
+      let dernierEchantillon = 0;
+      vocalOnde.minuteur = setInterval(() => {
+        if (vocalEtat !== "enregistrement" || !vocalOnde.analyseur) return;
+        try {
+          analyseur.getByteTimeDomainData(donnees);
+        } catch (erreur) {
+          return;
+        }
+        let somme = 0;
+        for (let i = 0; i < donnees.length; i++) {
+          const valeur = (donnees[i] - 128) / 128;
+          somme += valeur * valeur;
+        }
+        const rms = Math.sqrt(somme / donnees.length);
+        // Seuil de silence : le bruit de fond reste une petite ondulation, la parole monte franchement.
+        // La courbe en racine évite de bloquer toutes les barres au maximum dès qu'on parle normalement.
+        const amplitude = rms < 0.018
+          ? 0.02
+          : Math.max(0.04, Math.min(1, Math.pow(Math.min(1, rms / 0.4), 0.55) * 1.05));
+        vocalOnde.tampon.push(amplitude);
+        if (vocalOnde.tampon.length > 40) vocalOnde.tampon.shift();
+        const maintenant = Date.now();
+        if (maintenant - dernierEchantillon >= 80) {
+          vocalOnde.niveaux.push(amplitude);
+          dernierEchantillon = maintenant;
+        }
+        const canvas = $("chat-vocal-onde");
+        if (canvas && !canvas.classList.contains("cache")) {
+          dessinerOndes(canvas, vocalOnde.tampon, { couleur: "#ffb36b", couleurActive: "#ffb36b" });
+        }
+      }, 55);
+    } catch (erreur) {
+      // Pas d'onde en direct possible : l'enregistrement vocal continue normalement.
+    }
+  }
+
+  // Arrête l'analyse du micro. effacer = true remet les niveaux à zéro (annulation / fermeture).
+  function arreterCaptureOndeVocal(effacer) {
+    if (vocalOnde.minuteur) {
+      clearInterval(vocalOnde.minuteur);
+      vocalOnde.minuteur = null;
+    }
+    try {
+      if (vocalOnde.source) vocalOnde.source.disconnect();
+    } catch (erreur) {
+      // Rien à faire.
+    }
+    try {
+      if (vocalOnde.contexte && vocalOnde.contexte.state !== "closed" &&
+          typeof vocalOnde.contexte.close === "function") {
+        const fermeture = vocalOnde.contexte.close();
+        if (fermeture && typeof fermeture.catch === "function") fermeture.catch(() => {});
+      }
+    } catch (erreur) {
+      // Rien à faire.
+    }
+    vocalOnde.contexte = null;
+    vocalOnde.source = null;
+    vocalOnde.analyseur = null;
+    if (effacer) {
+      vocalOnde.niveaux = [];
+      vocalOnde.tampon = [];
+    }
+  }
+
+  // Calcule les niveaux d'onde (0 à 1) depuis un fichier audio décodé.
+  function calculerOndesDepuisBuffer(bufferAudio, nb) {
+    try {
+      const donnees = bufferAudio.getChannelData(0);
+      if (!donnees || !donnees.length) return null;
+      const niveauxBruts = [];
+      let max = 0;
+      for (let i = 0; i < nb; i++) {
+        const debut = Math.floor((i * donnees.length) / nb);
+        const fin = Math.max(debut + 1, Math.floor(((i + 1) * donnees.length) / nb));
+        let somme = 0;
+        let n = 0;
+        for (let j = debut; j < fin && j < donnees.length; j++) {
+          const valeur = donnees[j];
+          somme += valeur * valeur;
+          n++;
+        }
+        const rms = n ? Math.sqrt(somme / n) : 0;
+        niveauxBruts.push(rms);
+        if (rms > max) max = rms;
+      }
+      if (max <= 0) return new Array(nb).fill(0.05);
+      return niveauxBruts.map((valeur) => Math.min(1, Math.sqrt(valeur / max)));
+    } catch (erreur) {
+      return null;
+    }
+  }
+
+  function contexteAudioDecodage() {
+    if (contexteDecodageAudio && contexteDecodageAudio.state !== "closed") return contexteDecodageAudio;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      contexteDecodageAudio = new Ctx();
+    } catch (erreur) {
+      contexteDecodageAudio = null;
+    }
+    return contexteDecodageAudio;
+  }
+
+  // Charge (et met en cache) l'onde d'un vocal envoyé, à partir de son fichier audio.
+  function chargerOndesVocal(url) {
+    if (!url) return Promise.resolve(null);
+    const deja = vocalOndesCache[url];
+    if (Array.isArray(deja)) return Promise.resolve(deja);
+    if (deja === false) return Promise.resolve(null);
+    if (deja && typeof deja.then === "function") return deja;
+    const promesse = (async () => {
+      try {
+        if (typeof fetch !== "function") throw new Error("fetch indisponible");
+        const reponse = await fetch(url, { mode: "cors" });
+        if (!reponse.ok) throw new Error("telechargement");
+        const donnees = await reponse.arrayBuffer();
+        const contexte = contexteAudioDecodage();
+        if (!contexte || typeof contexte.decodeAudioData !== "function") throw new Error("decodage");
+        const bufferAudio = await new Promise((resolve, reject) => {
+          let fini = false;
+          const ok = (resultat) => { if (!fini) { fini = true; resolve(resultat); } };
+          const ko = (erreur) => { if (!fini) { fini = true; reject(erreur || new Error("decodage")); } };
+          try {
+            const resultat = contexte.decodeAudioData(donnees, ok, ko);
+            if (resultat && typeof resultat.then === "function") resultat.then(ok, ko);
+          } catch (erreur) {
+            ko(erreur);
+          }
+        });
+        const niveaux = calculerOndesDepuisBuffer(bufferAudio, NB_BARRES_VOCAL);
+        if (!niveaux || !niveaux.length) throw new Error("onde vide");
+        vocalOndesCache[url] = niveaux;
+        return niveaux;
+      } catch (erreur) {
+        vocalOndesCache[url] = false;
+        return null;
+      }
+    })();
+    vocalOndesCache[url] = promesse;
+    return promesse;
+  }
+
+  // Applique des niveaux à des barres DOM (bulle vocale).
+  function appliquerOndesBarres(barres, niveaux) {
+    if (!barres || !barres.length) return;
+    const valeurs = redimensionnerOndes(niveaux, barres.length);
+    barres.forEach((barre, i) => {
+      const niveau = Math.max(valeurs[i] || 0, 0.06);
+      barre.style.height = Math.round(18 + 82 * niveau) + "%";
+    });
+  }
+
   // Pendant un vocal (enregistrement, écoute ou envoi), on empêche d'envoyer un texte par erreur.
   function majControlesPendantVocal(actif) {
     const champ = $("chat-saisie");
@@ -2570,6 +2869,7 @@
         // L'enregistreur est déjà arrêté.
       }
     }
+    arreterCaptureOndeVocal(true);
     libererFluxVocal();
     libererApercuVocal();
     vocalMorceaux = [];
@@ -2579,6 +2879,12 @@
     if (bloc) bloc.classList.add("cache");
     const audio = $("chat-vocal-audio");
     if (audio) audio.classList.add("cache");
+    const ondeCanvas = $("chat-vocal-onde");
+    if (ondeCanvas) {
+      ondeCanvas.classList.add("cache");
+      const ctxOnde = ondeCanvas.getContext("2d");
+      if (ctxOnde) ctxOnde.clearRect(0, 0, ondeCanvas.width, ondeCanvas.height);
+    }
     const etat = $("chat-vocal-etat");
     if (etat) etat.classList.remove("cache");
     const point = $("chat-vocal-point");
@@ -2653,6 +2959,8 @@
     bloc.classList.remove("cache");
     const apercu = $("chat-vocal-audio");
     apercu.classList.add("cache");
+    const ondeCanvas = $("chat-vocal-onde");
+    if (ondeCanvas) ondeCanvas.classList.add("cache");
     const etat = $("chat-vocal-etat");
     if (etat) etat.classList.remove("cache");
     const point = $("chat-vocal-point");
@@ -2728,6 +3036,7 @@
       vocalEnregistreur = null;
       clearInterval(vocalMinuteur);
       vocalMinuteur = null;
+      arreterCaptureOndeVocal(false);
       libererFluxVocal();
       vocalMorceaux = [];
 
@@ -2781,6 +3090,12 @@
       boutonEnvoyer.disabled = false;
       boutonEnvoyer.textContent = "Envoyer";
       boutonEnvoyer.setAttribute("aria-label", "Envoyer le message vocal");
+      // Onde figée du vocal enregistré (aperçu avant envoi).
+      const canvasOnde = $("chat-vocal-onde");
+      if (canvasOnde) {
+        canvasOnde.classList.remove("cache");
+        dessinerOndes(canvasOnde, vocalOnde.niveaux, { couleur: "#ffb36b", couleurActive: "#ffc53d" });
+      }
     };
 
     vocalDebut = Date.now();
@@ -2804,6 +3119,13 @@
       afficherMessage(message, "Impossible de démarrer l'enregistrement sur ce navigateur.", "erreur");
       return;
     }
+    // Onde en direct : les barres ondulent selon le volume du micro.
+    const canvasOnde = $("chat-vocal-onde");
+    if (canvasOnde) {
+      canvasOnde.classList.remove("cache");
+      dessinerOndes(canvasOnde, new Array(40).fill(0), { couleur: "#ffb36b", couleurActive: "#ffb36b" });
+    }
+    demarrerCaptureOndeVocal(vocalFlux);
     vocalMinuteur = setInterval(majChronoVocal, 200);
     majChronoVocal();
   }
@@ -2857,6 +3179,10 @@
       const { data: donneesUrl } = supabase.storage.from("vocaux").getPublicUrl(chemin);
       const mediaUrl = donneesUrl && donneesUrl.publicUrl ? donneesUrl.publicUrl : "";
       if (!mediaUrl) throw new Error("VOCAL_INVALIDE");
+      // On garde l'onde captée pendant l'enregistrement pour l'afficher tout de suite dans la bulle.
+      if (vocalOnde.niveaux && vocalOnde.niveaux.length) {
+        vocalOndesCache[mediaUrl] = redimensionnerOndes(vocalOnde.niveaux, NB_BARRES_VOCAL);
+      }
 
       const params = { p_media_url: mediaUrl, p_duree: duree, p_repond_a_id: cibleId };
       if (conversation.type === "prive") {
@@ -2936,6 +3262,31 @@
 
   $("chat-vocal-audio").addEventListener("play", () => {
     pauseTousLesVocaux(null);
+  });
+
+  // Pendant l'écoute de l'aperçu, l'onde se remplit au fil de la lecture.
+  $("chat-vocal-audio").addEventListener("timeupdate", () => {
+    if (vocalEtat !== "pret") return;
+    const audio = $("chat-vocal-audio");
+    const canvasOnde = $("chat-vocal-onde");
+    if (!audio || !canvasOnde || canvasOnde.classList.contains("cache")) return;
+    const total = isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : Number(vocalDureeSecondes) || 0;
+    const progression = total > 0 ? Math.min(1, (audio.currentTime || 0) / total) : 0;
+    dessinerOndes(canvasOnde, vocalOnde.niveaux, {
+      couleur: "#ffb36b",
+      couleurActive: "#ffc53d",
+      progression
+    });
+  });
+
+  $("chat-vocal-audio").addEventListener("ended", () => {
+    if (vocalEtat !== "pret") return;
+    const canvasOnde = $("chat-vocal-onde");
+    if (canvasOnde && !canvasOnde.classList.contains("cache")) {
+      dessinerOndes(canvasOnde, vocalOnde.niveaux, { couleur: "#ffb36b", couleurActive: "#ffc53d" });
+    }
   });
 
   // =====================================================================
@@ -5273,12 +5624,151 @@
     });
   }
 
+  // --- Éditeur de photo de story : cadrage 9:16, zoom, rotation, miroir, filtres ---
+  const FILTRES_STORY = {
+    aucun: { libelle: "Aucun", css: "none" },
+    chaud: { libelle: "Chaud", css: "saturate(1.25) sepia(0.16) contrast(1.06) brightness(1.05)" },
+    froid: { libelle: "Froid", css: "saturate(0.92) contrast(1.08) brightness(1.05) hue-rotate(-8deg)" },
+    eclat: { libelle: "Éclat", css: "saturate(1.35) contrast(1.1) brightness(1.1)" },
+    noir: { libelle: "N & B", css: "grayscale(1) contrast(1.12)" },
+    sepia: { libelle: "Sépia", css: "sepia(0.75) contrast(1.05) brightness(1.03)" }
+  };
+
+  // Charge un fichier image en objet utilisable par le canvas (et garde son URL à libérer).
+  function chargerImageStory(fichier) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(fichier);
+      const image = new Image();
+      image.onload = () => {
+        const largeur = image.naturalWidth || image.width;
+        const hauteur = image.naturalHeight || image.height;
+        if (!largeur || !hauteur) {
+          URL.revokeObjectURL(url);
+          reject(new Error("IMAGE_INVALIDE"));
+          return;
+        }
+        resolve({ image, url, largeur, hauteur });
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("IMAGE_INVALIDE"));
+      };
+      image.src = url;
+    });
+  }
+
+  // Dessine la photo recadrée/zoomée/pivotée/filtrée dans un canvas (aperçu ou export).
+  // Les décalages sont exprimés en fraction de la largeur / hauteur du cadre.
+  function dessinerPhotoStory(canvas, source, reglages) {
+    if (!canvas || !source || !source.image) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    const largeur = source.largeur;
+    const hauteur = source.hauteur;
+    if (!W || !H || !largeur || !hauteur) return;
+
+    const angle = ((Math.round((Number(reglages.rotation) || 0) / 90) * 90) % 360 + 360) % 360;
+    const quartDeTour = angle % 180 !== 0;
+    const largeurTournee = quartDeTour ? hauteur : largeur;
+    const hauteurTournee = quartDeTour ? largeur : hauteur;
+    const couverture = Math.max(W / largeurTournee, H / hauteurTournee);
+    const zoom = Math.max(1, Math.min(3, Number(reglages.zoom) || 1));
+    reglages.zoom = zoom;
+    const echelle = couverture * zoom;
+    const maxX = Math.max(0, (largeurTournee * echelle - W) / 2);
+    const maxY = Math.max(0, (hauteurTournee * echelle - H) / 2);
+    let dx = (Number(reglages.decalageX) || 0) * W;
+    let dy = (Number(reglages.decalageY) || 0) * H;
+    dx = Math.max(-maxX, Math.min(maxX, dx));
+    dy = Math.max(-maxY, Math.min(maxY, dy));
+    reglages.decalageX = dx / W;
+    reglages.decalageY = dy / H;
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#0a051a";
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(W / 2 + dx, H / 2 + dy);
+    ctx.rotate((angle * Math.PI) / 180);
+    if (reglages.miroir) ctx.scale(-1, 1);
+    ctx.scale(echelle, echelle);
+    const filtre = FILTRES_STORY[reglages.filtre] || FILTRES_STORY.aucun;
+    try {
+      ctx.filter = filtre.css;
+    } catch (erreur) {
+      // Filtre non supporté par le navigateur : la photo reste affichée sans filtre.
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    try {
+      ctx.drawImage(source.image, -largeur / 2, -hauteur / 2, largeur, hauteur);
+    } catch (erreur) {
+      // Image illisible : le canvas reste sur le fond sombre.
+    }
+    ctx.restore();
+  }
+
+  function typeImageStory() {
+    try {
+      const test = document.createElement("canvas");
+      test.width = 1;
+      test.height = 1;
+      if (test.toDataURL("image/webp").indexOf("data:image/webp") === 0) return "image/webp";
+    } catch (erreur) {
+      // WebP indisponible : on utilisera JPEG.
+    }
+    return "image/jpeg";
+  }
+
+  // Fabrique la photo finale (1080 × 1920, format story 9:16) avec les retouches de l'éditeur.
+  function exporterPhotoStory(source, reglages) {
+    return new Promise((resolve, reject) => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1080;
+        canvas.height = 1920;
+        dessinerPhotoStory(canvas, source, Object.assign({}, reglages));
+        const type = typeImageStory();
+        const essayer = (qualite, tentative) => {
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              reject(new Error("IMAGE_INVALIDE"));
+              return;
+            }
+            if (blob.size > TAILLE_MAX_PHOTO_STORY && tentative < 2) {
+              essayer(Math.max(0.45, qualite - 0.15), tentative + 1);
+              return;
+            }
+            if (blob.size > TAILLE_MAX_PHOTO_STORY) {
+              reject(new Error("PHOTO_TROP_LOURDE"));
+              return;
+            }
+            resolve({ blob, type: blob.type || type });
+          }, type, qualite);
+        };
+        essayer(0.85, 0);
+      } catch (erreur) {
+        reject(new Error("IMAGE_INVALIDE"));
+      }
+    });
+  }
+
   // --- Dialogue de création d'une story (texte + photo optionnelle) ---
   function fermerDialogueCreationStory(force) {
     if (!dialogueCreationStory) return;
     if (creationStoryEnCours && force !== true) return;
     const fond = dialogueCreationStory;
     dialogueCreationStory = null;
+    if (typeof fond._nettoyerStory === "function") {
+      try {
+        fond._nettoyerStory();
+      } catch (erreur) {
+        // Nettoyage non bloquant.
+      }
+    }
     if (fond.parentNode) {
       fond.parentNode.removeChild(fond);
     }
@@ -5295,6 +5785,11 @@
     const fond = document.createElement("div");
     fond.className = "amis-story-fond";
 
+    const filtresHtml = Object.keys(FILTRES_STORY).map((cle) => (
+      '<button type="button" class="story-filtre-btn' + (cle === "aucun" ? " actif" : "") +
+      '" data-story-filtre="' + cle + '">' + FILTRES_STORY[cle].libelle + "</button>"
+    )).join("");
+
     const dialogue = document.createElement("div");
     dialogue.className = "amis-dialogue-story";
     dialogue.setAttribute("role", "dialog");
@@ -5303,6 +5798,33 @@
     dialogue.innerHTML = `
       <h3 id="story-dialogue-titre" class="amis-dialogue-titre">Créer une story</h3>
       <p class="amis-dialogue-aide">Ta story sera visible par tes amis pendant 24 h.</p>
+      <div id="story-apercu" class="story-apercu cache" aria-label="Aperçu de la story">
+        <div class="story-apercu-barres" aria-hidden="true"><span></span></div>
+        <div class="story-apercu-entete" aria-hidden="true">
+          <span id="story-apercu-avatar" class="story-apercu-avatar">?</span>
+          <span class="story-apercu-nom">Mon statut</span>
+          <span class="story-apercu-heure">maintenant</span>
+        </div>
+        <div class="story-apercu-cadre">
+          <canvas id="story-apercu-canvas" class="story-apercu-canvas" width="360" height="640" aria-label="Aperçu de la photo de la story"></canvas>
+        </div>
+        <p id="story-apercu-legende" class="story-apercu-legende cache"></p>
+      </div>
+      <div id="story-outils" class="story-outils cache">
+        <p class="story-outils-aide">Glisse la photo pour la recadrer. Pince avec deux doigts ou utilise le curseur pour zoomer.</p>
+        <div class="story-outils-rangee">
+          <label for="story-zoom" class="story-outils-label">Zoom</label>
+          <input id="story-zoom" class="story-zoom" type="range" min="1" max="3" step="0.01" value="1">
+          <span id="story-zoom-valeur" class="story-outils-valeur">1,0×</span>
+        </div>
+        <div class="story-outils-rangee story-outils-boutons">
+          <button type="button" class="story-outil-btn" data-story-outil="pivoter">↻ Pivoter</button>
+          <button type="button" class="story-outil-btn" data-story-outil="miroir">⇋ Miroir</button>
+          <button type="button" class="story-outil-btn" data-story-outil="recentrer">⌖ Recentrer</button>
+          <button type="button" class="story-outil-btn story-outil-btn-danger" data-story-outil="retirer">✕ Retirer</button>
+        </div>
+        <div class="story-filtres" role="group" aria-label="Filtres de la photo">${filtresHtml}</div>
+      </div>
       <label class="amis-sr-only" for="story-texte">Texte de la story</label>
       <textarea id="story-texte" rows="3" placeholder="Quelque chose à partager... (300 caractères max)"></textarea>
       <div class="amis-story-photo-pick">
@@ -5330,7 +5852,47 @@
     const message = dialogue.querySelector("#story-message");
     const boutonAnnuler = dialogue.querySelector('[data-story-dialogue="annuler"]');
     const boutonPublier = dialogue.querySelector('[data-story-dialogue="creer"]');
+    const apercu = dialogue.querySelector("#story-apercu");
+    const canvasApercu = dialogue.querySelector("#story-apercu-canvas");
+    const legendeApercu = dialogue.querySelector("#story-apercu-legende");
+    const avatarApercu = dialogue.querySelector("#story-apercu-avatar");
+    const outils = dialogue.querySelector("#story-outils");
+    const zoomInput = dialogue.querySelector("#story-zoom");
+    const zoomValeur = dialogue.querySelector("#story-zoom-valeur");
+    const boutonMiroir = dialogue.querySelector('[data-story-outil="miroir"]');
+    const boutonsFiltres = Array.from(dialogue.querySelectorAll("[data-story-filtre]"));
+
     let fichierPhoto = null;
+    let imageStory = null;
+    let photoEnChargement = false;
+    let jetonPhoto = 0;
+    let reglagesPhoto = { rotation: 0, zoom: 1, decalageX: 0, decalageY: 0, miroir: false, filtre: "aucun" };
+    let animationApercu = null;
+    let glisser = null;
+    let pincement = null;
+    const pointeurs = new Map();
+
+    const libererImageStory = () => {
+      if (imageStory && imageStory.url) {
+        try {
+          URL.revokeObjectURL(imageStory.url);
+        } catch (erreur) {
+          // Rien à faire.
+        }
+      }
+      imageStory = null;
+    };
+
+    fond._nettoyerStory = () => {
+      if (animationApercu) {
+        cancelAnimationFrame(animationApercu);
+        animationApercu = null;
+      }
+      pointeurs.clear();
+      glisser = null;
+      pincement = null;
+      libererImageStory();
+    };
 
     const majCompteurStory = () => {
       const longueur = [...champTexte.value].length;
@@ -5338,8 +5900,62 @@
       compteur.classList.toggle("limite", longueur > MAX_CONTENU_STORY);
     };
 
+    const majApercuLegende = () => {
+      if (!legendeApercu) return;
+      const texte = champTexte.value.trim();
+      legendeApercu.textContent = texte;
+      legendeApercu.classList.toggle("cache", !texte);
+    };
+
+    const majOutilsPhoto = () => {
+      if (zoomInput) zoomInput.value = String(reglagesPhoto.zoom);
+      if (zoomValeur) zoomValeur.textContent = reglagesPhoto.zoom.toFixed(1).replace(".", ",") + "×";
+      if (boutonMiroir) boutonMiroir.classList.toggle("actif", !!reglagesPhoto.miroir);
+      boutonsFiltres.forEach((bouton) => {
+        bouton.classList.toggle("actif", bouton.dataset.storyFiltre === reglagesPhoto.filtre);
+      });
+    };
+
+    const redessinerApercu = () => {
+      if (!imageStory || animationApercu) return;
+      animationApercu = requestAnimationFrame(() => {
+        animationApercu = null;
+        if (!imageStory) return;
+        dessinerPhotoStory(canvasApercu, imageStory, reglagesPhoto);
+        majOutilsPhoto();
+      });
+    };
+
+    const afficherEditeurPhoto = () => {
+      const actif = !!imageStory;
+      apercu.classList.toggle("cache", !actif);
+      outils.classList.toggle("cache", !actif);
+      if (!actif) return;
+      if (avatarApercu) avatarApercu.textContent = initialeAvatar(monPseudo());
+      majOutilsPhoto();
+      redessinerApercu();
+    };
+
+    const retirerPhotoStory = () => {
+      jetonPhoto += 1;
+      libererImageStory();
+      fichierPhoto = null;
+      photoEnChargement = false;
+      inputPhoto.value = "";
+      nomPhoto.textContent = "";
+      reglagesPhoto = { rotation: 0, zoom: 1, decalageX: 0, decalageY: 0, miroir: false, filtre: "aucun" };
+      pointeurs.clear();
+      glisser = null;
+      pincement = null;
+      apercu.classList.add("cache");
+      outils.classList.add("cache");
+      boutonPhoto.innerHTML = '<span aria-hidden="true">📷</span> Ajouter une photo';
+      majApercuLegende();
+    };
+
     champTexte.addEventListener("input", () => {
       majCompteurStory();
+      majApercuLegende();
       viderMessage(message);
     });
 
@@ -5347,9 +5963,168 @@
       if (!creationStoryEnCours) inputPhoto.click();
     });
 
-    inputPhoto.addEventListener("change", () => {
-      fichierPhoto = (inputPhoto.files && inputPhoto.files[0]) || null;
-      nomPhoto.textContent = fichierPhoto ? fichierPhoto.name : "";
+    inputPhoto.addEventListener("change", async () => {
+      const fichier = (inputPhoto.files && inputPhoto.files[0]) || null;
+      if (!fichier) return;
+      viderMessage(message);
+      if (fichier.type && !/^image\//i.test(fichier.type)) {
+        afficherMessage(message, "Choisis une image (photo).", "erreur");
+        inputPhoto.value = "";
+        return;
+      }
+      const jeton = ++jetonPhoto;
+      photoEnChargement = true;
+      nomPhoto.textContent = fichier.name + " (chargement…)";
+      try {
+        const chargee = await chargerImageStory(fichier);
+        if (jeton !== jetonPhoto || dialogueCreationStory !== fond) {
+          try {
+            URL.revokeObjectURL(chargee.url);
+          } catch (erreur) {
+            // Rien à faire.
+          }
+          return;
+        }
+        chargee.fichier = fichier;
+        libererImageStory();
+        imageStory = chargee;
+        fichierPhoto = fichier;
+        photoEnChargement = false;
+        reglagesPhoto = { rotation: 0, zoom: 1, decalageX: 0, decalageY: 0, miroir: false, filtre: "aucun" };
+        nomPhoto.textContent = fichier.name;
+        boutonPhoto.innerHTML = '<span aria-hidden="true">📷</span> Changer la photo';
+        afficherEditeurPhoto();
+        majApercuLegende();
+      } catch (erreur) {
+        if (jeton !== jetonPhoto || dialogueCreationStory !== fond) return;
+        photoEnChargement = false;
+        if (imageStory && imageStory.fichier) {
+          // L'ancienne photo reste utilisable si la nouvelle est illisible.
+          fichierPhoto = imageStory.fichier;
+          nomPhoto.textContent = fichierPhoto.name;
+        } else {
+          fichierPhoto = null;
+          nomPhoto.textContent = "";
+          inputPhoto.value = "";
+        }
+        afficherMessage(message, "Impossible de lire cette image. Essaie une autre photo.", "erreur");
+      }
+    });
+
+    // --- Manipulation directe de la photo dans l'aperçu (glisser, pincer, molette) ---
+    const bornerZoom = (valeur) => Math.max(1, Math.min(3, Number(valeur) || 1));
+
+    canvasApercu.addEventListener("pointerdown", (evenement) => {
+      if (!imageStory || creationStoryEnCours) return;
+      evenement.preventDefault();
+      try {
+        canvasApercu.setPointerCapture(evenement.pointerId);
+      } catch (erreur) {
+        // Capture impossible : le glissement fonctionne quand même tant que le doigt reste dessus.
+      }
+      pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY });
+      if (pointeurs.size === 1) {
+        glisser = { id: evenement.pointerId, x: evenement.clientX, y: evenement.clientY };
+        pincement = null;
+      } else if (pointeurs.size === 2) {
+        const points = Array.from(pointeurs.values());
+        pincement = {
+          distance: Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) || 1,
+          zoom: reglagesPhoto.zoom,
+          centreX: (points[0].x + points[1].x) / 2,
+          centreY: (points[0].y + points[1].y) / 2,
+          decalageX: reglagesPhoto.decalageX,
+          decalageY: reglagesPhoto.decalageY
+        };
+        glisser = null;
+      }
+    });
+
+    canvasApercu.addEventListener("pointermove", (evenement) => {
+      if (!imageStory || !pointeurs.has(evenement.pointerId)) return;
+      evenement.preventDefault();
+      pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY });
+      const rect = canvasApercu.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      if (pointeurs.size >= 2 && pincement) {
+        const points = Array.from(pointeurs.values()).slice(0, 2);
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) || 1;
+        const centreX = (points[0].x + points[1].x) / 2;
+        const centreY = (points[0].y + points[1].y) / 2;
+        reglagesPhoto.zoom = bornerZoom(pincement.zoom * (distance / pincement.distance));
+        reglagesPhoto.decalageX = pincement.decalageX + (centreX - pincement.centreX) / rect.width;
+        reglagesPhoto.decalageY = pincement.decalageY + (centreY - pincement.centreY) / rect.height;
+        redessinerApercu();
+      } else if (glisser && glisser.id === evenement.pointerId) {
+        reglagesPhoto.decalageX += (evenement.clientX - glisser.x) / rect.width;
+        reglagesPhoto.decalageY += (evenement.clientY - glisser.y) / rect.height;
+        glisser.x = evenement.clientX;
+        glisser.y = evenement.clientY;
+        redessinerApercu();
+      }
+    });
+
+    const finPointeur = (evenement) => {
+      pointeurs.delete(evenement.pointerId);
+      try {
+        if (canvasApercu.hasPointerCapture && canvasApercu.hasPointerCapture(evenement.pointerId)) {
+          canvasApercu.releasePointerCapture(evenement.pointerId);
+        }
+      } catch (erreur) {
+        // Rien à faire.
+      }
+      if (glisser && glisser.id === evenement.pointerId) glisser = null;
+      if (pointeurs.size < 2) pincement = null;
+      if (pointeurs.size === 1) {
+        const restant = pointeurs.entries().next().value;
+        glisser = { id: restant[0], x: restant[1].x, y: restant[1].y };
+      }
+    };
+    canvasApercu.addEventListener("pointerup", finPointeur);
+    canvasApercu.addEventListener("pointercancel", finPointeur);
+
+    canvasApercu.addEventListener("wheel", (evenement) => {
+      if (!imageStory || creationStoryEnCours) return;
+      evenement.preventDefault();
+      const variation = evenement.deltaY < 0 ? 0.08 : -0.08;
+      reglagesPhoto.zoom = bornerZoom(reglagesPhoto.zoom + variation);
+      redessinerApercu();
+    }, { passive: false });
+
+    zoomInput.addEventListener("input", () => {
+      if (!imageStory) return;
+      reglagesPhoto.zoom = bornerZoom(parseFloat(zoomInput.value));
+      redessinerApercu();
+    });
+
+    outils.addEventListener("click", (evenement) => {
+      const boutonFiltre = evenement.target.closest("[data-story-filtre]");
+      if (boutonFiltre && imageStory && !creationStoryEnCours) {
+        const cle = boutonFiltre.dataset.storyFiltre;
+        reglagesPhoto.filtre = FILTRES_STORY[cle] ? cle : "aucun";
+        redessinerApercu();
+        viderMessage(message);
+        return;
+      }
+      const boutonOutil = evenement.target.closest("[data-story-outil]");
+      if (!boutonOutil || !imageStory || creationStoryEnCours) return;
+      const action = boutonOutil.dataset.storyOutil;
+      if (action === "pivoter") {
+        reglagesPhoto.rotation = (reglagesPhoto.rotation + 90) % 360;
+        reglagesPhoto.decalageX = 0;
+        reglagesPhoto.decalageY = 0;
+        redessinerApercu();
+      } else if (action === "miroir") {
+        reglagesPhoto.miroir = !reglagesPhoto.miroir;
+        redessinerApercu();
+      } else if (action === "recentrer") {
+        reglagesPhoto.zoom = 1;
+        reglagesPhoto.decalageX = 0;
+        reglagesPhoto.decalageY = 0;
+        redessinerApercu();
+      } else if (action === "retirer") {
+        retirerPhotoStory();
+      }
       viderMessage(message);
     });
 
@@ -5373,9 +6148,17 @@
         champTexte.focus();
         return;
       }
+      if (photoEnChargement) {
+        afficherMessage(message, "La photo est encore en cours de préparation. Patiente un instant.", "erreur");
+        return;
+      }
       if (!contenu && !fichierPhoto) {
         afficherMessage(message, "Ajoute du texte ou une photo.", "erreur");
         champTexte.focus();
+        return;
+      }
+      if (fichierPhoto && !imageStory) {
+        afficherMessage(message, "Impossible de lire cette photo. Choisis-en une autre.", "erreur");
         return;
       }
 
@@ -5390,11 +6173,12 @@
       let photoEnvoyee = false;
       try {
         let mediaUrl = null;
-        if (fichierPhoto) {
+        if (fichierPhoto && imageStory) {
           if (fichierPhoto.type && !/^image\//i.test(fichierPhoto.type)) {
             throw new Error("IMAGE_INVALIDE");
           }
-          const compresse = await compresserPhotoStory(fichierPhoto);
+          // La photo est exportée telle qu'elle apparaît dans l'aperçu (cadrage, zoom, filtres…).
+          const compresse = await exporterPhotoStory(imageStory, reglagesPhoto);
           if (!utilisateurCourant || utilisateurCourant.id !== uid) return;
           const type = compresse.type || "image/webp";
           const extension = type === "image/jpeg" ? "jpg" : (type === "image/png" ? "png" : "webp");

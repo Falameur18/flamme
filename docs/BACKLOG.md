@@ -27,6 +27,9 @@ planifiée dans une version.
 | Monétisation (petits systèmes payants) | Moi | 21/12/2026 | Hors bêta — V2 |
 | Appels audio / vidéo | Maquettes Amis | 23/12/2026 | Présent seulement sur les maquettes, absent du texte du cahier des charges — V2, gros chantier |
 | Classement (dans Amis) | Maquette Amis | 23/12/2026 | Présent seulement sur la maquette, absent du texte — V2 |
+| Abonnement **VIP** payant (5 000 FCFA/mois) : 6 thèmes, 6 cercles de profil, badge VIP, 3 pass cadeaux d'une semaine | Utilisateur | 31/12/2026 | Hors bêta — V2. Moyen de paiement à définir (aucun service payant branché pour l'instant) |
+| Groupes de discussion gratuits (membres illimités, l'admin invite par pseudo) | Utilisateur | 31/12/2026 | Hors bêta — V2 ; à distinguer des Groupes Flamme de 4 membres de la bêta (voir aussi « Groupes de plus de 4 ») |
+| Flamme de discussion quotidienne (rouge/gris, tous les membres du groupe doivent écrire pour la valider) | Utilisateur | 31/12/2026 | Hors bêta — V2 ; différente de la flamme quotidienne actuelle (bouton « Participer ») |
 
 ## Écartés (hors principe du produit)
 
